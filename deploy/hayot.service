@@ -1,0 +1,17 @@
+# /etc/systemd/system/hayot.service — Hayot serverini fonda ishlatadi va server qayta yonganda o'zi ishga tushiradi
+[Unit]
+Description=Hayot AI (Django + gunicorn)
+After=network.target
+
+[Service]
+User=hayot
+Group=hayot
+WorkingDirectory=/srv/hayot
+EnvironmentFile=/srv/hayot/.env
+# threads: kompyuter buyrug'i natijasini kutayotgan so'rovlar boshqalarni to'sib qo'ymasligi uchun
+ExecStart=/srv/hayot/.venv/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8000 --workers 2 --threads 8 --timeout 120
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

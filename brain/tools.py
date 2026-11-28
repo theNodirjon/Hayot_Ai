@@ -1,0 +1,290 @@
+"""
+brain/tools.py — Hayot bajara oladigan barcha amallar (vositalar).
+
+Ikki xil vosita bor:
+- SERVERDA bajariladiganlar: xotira, eslatmalar, vaqt, ob-havo, valyuta.
+- KOMPYUTERDA bajariladiganlar: ilova ochish, ovoz, skrinshot va h.k.
+  Ular foydalanuvchining kompyuteridagi agent.py ga buyruq sifatida yuboriladi.
+- Havolalar (sayt, YouTube, Google) foydalanuvchining o'z brauzerida ochiladi.
+"""
+
+import json
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+
+from django.utils import timezone
+
+from .models import PERMISSION_LABEL, TOOL_PERMISSION, Command, Device, Fact, Person, Reminder
+
+
+class Ctx:
+    """Vositalarga joriy so'rov, akkaunt va odamni yetkazadi."""
+
+    def __init__(self, request):
+        self.request = request
+        self.user = request.user
+        self.links = []      # brauzerda ochiladigan havolalar: [{"title", "url"}]
+        self._device = None
+
+    @property
+    def person(self):
+        pid = self.request.session.get("person_id")
+        if not pid:
+            return None
+        return Person.objects.filter(id=pid, owner=self.user).first()
+
+    @property
+    def device(self):
+        """Foydalanuvchining hozir ulangan (eng oxirgi faol) kompyuteri."""
+        if self._device is None:
+            d = (Device.objects.filter(owner=self.user, last_seen__isnull=False)
+                 .order_by("-last_seen").first())
+            self._device = d if d and d.online else False
+        return self._device or None
+
+
+def _get_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Hayot/1.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+# ======================= 1. KOMPYUTERDA BAJARILADIGANLAR =======================
+REMOTE_TOOLS = {"open_app", "close_app", "volume", "media", "brightness",
+                "screenshot", "battery", "power_action"}
+REMOTE_TIMEOUT = 20  # soniya: kompyuter shu vaqt ichida javob bermasa — xato
+
+
+def run_remote(ctx, tool, args):
+    """Buyruqni foydalanuvchi kompyuteriga yuboradi va natijani kutadi."""
+    device = ctx.device
+    if not device:
+        return ("Foydalanuvchining kompyuteri ulanmagan: Hayot yordamchi dasturi (agent.py) "
+                "ishlamayapti. Unga saytdagi 'Kompyuterni ulash' sahifasini ko'rsat.")
+    if not device.allows(tool):
+        label = PERMISSION_LABEL.get(TOOL_PERMISSION.get(tool), tool)
+        return (f"Foydalanuvchi bu kompyuterda '{label}' ruxsatini o'chirib qo'ygan, shuning uchun "
+                f"bajarmadim. Uni saytdagi 'Kompyuterni ulash' sahifasida yoqishi mumkin.")
+    cmd = Command.objects.create(device=device, tool=tool, args=args)
+    deadline = time.time() + REMOTE_TIMEOUT
+    while time.time() < deadline:
+        time.sleep(0.4)
+        cmd.refresh_from_db(fields=["status", "result"])
+        if cmd.status in (Command.DONE, Command.FAILED):
+            return cmd.result
+    cmd.status = Command.FAILED
+    cmd.result = "Kompyuter javob bermadi."
+    cmd.finished_at = timezone.now()
+    cmd.save(update_fields=["status", "result", "finished_at"])
+    return "Kompyuter belgilangan vaqtda javob bermadi."
+
+
+# ======================= 2. HAVOLALAR (foydalanuvchi brauzerida) =======================
+def _link(ctx, title, url):
+    ctx.links.append({"title": title, "url": url})
+    return f"Havola foydalanuvchi ekranida ochildi: {title}."
+
+
+def open_website(ctx, url):
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    return _link(ctx, url.split("//", 1)[1].split("/")[0], url)
+
+
+def youtube_search(ctx, query):
+    return _link(ctx, f"YouTube: {query}",
+                 "https://www.youtube.com/results?search_query=" + urllib.parse.quote(query))
+
+
+def google_search(ctx, query):
+    return _link(ctx, f"Google: {query}", "https://www.google.com/search?q=" + urllib.parse.quote(query))
+
+
+# ======================= 3. TANISHUV, XOTIRA, ESLATMALAR =======================
+def set_user_name(ctx, name):
+    name = name.strip()
+    name = name[:1].upper() + name[1:]
+    person = Person.objects.filter(owner=ctx.user, name__iexact=name).first()
+    if person is None:
+        person = Person.objects.create(owner=ctx.user, name=name)
+        ctx.request.session["person_id"] = person.id
+        return f"Yangi odam ro'yxatga olindi: {name}."
+    ctx.request.session["person_id"] = person.id
+    facts = "; ".join(person.facts.values_list("text", flat=True)[:20]) or "hali yo'q"
+    return f"{name} qaytib keldi (avval tanishgansizlar). U haqida ma'lumotlar: {facts}"
+
+
+def remember_fact(ctx, fact):
+    if not ctx.person:
+        return "Avval odam bilan tanishish kerak."
+    Fact.objects.create(person=ctx.person, text=fact)
+    return "Eslab qolindi."
+
+
+def forget_fact(ctx, keyword):
+    if not ctx.person:
+        return "Odam tanishtirilmagan."
+    deleted, _ = Fact.objects.filter(person=ctx.person, text__icontains=keyword).delete()
+    return f"{deleted} ta ma'lumot o'chirildi." if deleted else "Bunday ma'lumot topilmadi."
+
+
+def add_reminder(ctx, text, minutes=None, at=None):
+    now = timezone.localtime()
+    if minutes is not None:
+        due = now + timedelta(minutes=float(minutes))
+    elif at:
+        try:
+            due = timezone.make_aware(datetime.strptime(at, "%Y-%m-%d %H:%M"))
+        except ValueError:
+            return "Vaqt formati noto'g'ri, YYYY-MM-DD HH:MM bo'lishi kerak."
+    else:
+        return "Eslatma vaqti ko'rsatilmadi."
+    if due <= now:
+        return "Bu vaqt allaqachon o'tib ketgan."
+    r = Reminder.objects.create(owner=ctx.user, person=ctx.person, text=text, due_at=due)
+    return f"Eslatma #{r.id} saqlandi: {timezone.localtime(due):%Y-%m-%d %H:%M}."
+
+
+def list_reminders(ctx):
+    items = Reminder.objects.filter(owner=ctx.user, done=False)[:15]
+    if not items:
+        return "Kutilayotgan eslatmalar yo'q."
+    return "\n".join(f"#{r.id}: {timezone.localtime(r.due_at):%d-%m %H:%M} — {r.text}" for r in items)
+
+
+def cancel_reminder(ctx, reminder_id):
+    deleted, _ = Reminder.objects.filter(id=reminder_id, owner=ctx.user, done=False).delete()
+    return "Eslatma bekor qilindi." if deleted else "Bunday eslatma topilmadi."
+
+
+def get_time(ctx):
+    return timezone.localtime().strftime("Hozir %Y-%m-%d, soat %H:%M.")
+
+
+# ======================= 4. REAL VAQT MA'LUMOTLARI =======================
+def _weather_text(code):
+    if code == 0: return "ochiq osmon"
+    if code in (1, 2): return "qisman bulutli"
+    if code == 3: return "bulutli"
+    if code in (45, 48): return "tuman"
+    if 51 <= code <= 57: return "mayda yomg'ir"
+    if 61 <= code <= 67: return "yomg'ir"
+    if 71 <= code <= 77: return "qor"
+    if 80 <= code <= 82: return "jala"
+    if code in (85, 86): return "qor yog'ishi"
+    if code >= 95: return "momaqaldiroq"
+    return "noma'lum"
+
+
+def get_weather(ctx, city="Tashkent"):
+    geo = _get_json("https://geocoding-api.open-meteo.com/v1/search?count=1&name="
+                    + urllib.parse.quote(city))
+    if not geo.get("results"):
+        return f"'{city}' shahri topilmadi."
+    g = geo["results"][0]
+    w = _get_json(
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={g['latitude']}&longitude={g['longitude']}"
+        "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m"
+        "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+        "&timezone=auto&forecast_days=2"
+    )
+    c, d = w["current"], w["daily"]
+    return (f"{g['name']}: hozir {c['temperature_2m']}°C (his qilinishi {c['apparent_temperature']}°C), "
+            f"{_weather_text(c['weather_code'])}, shamol {c['wind_speed_10m']} km/soat. "
+            f"Bugun {d['temperature_2m_min'][0]}…{d['temperature_2m_max'][0]}°C, "
+            f"yog'ingarchilik ehtimoli {d['precipitation_probability_max'][0]}%. "
+            f"Ertaga {d['temperature_2m_min'][1]}…{d['temperature_2m_max'][1]}°C.")
+
+
+def get_currency(ctx, codes=None):
+    wanted = {c.upper() for c in (codes or ["USD", "EUR", "RUB"])}
+    data = _get_json("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
+    rows = [f"{x['Nominal']} {x['Ccy']} = {x['Rate']} so'm" for x in data if x["Ccy"] in wanted]
+    if not rows:
+        return "Bu valyutalar topilmadi."
+    return f"Markaziy bank kursi ({data[0]['Date']}): " + "; ".join(rows)
+
+
+# ======================= AI uchun ro'yxat =======================
+LOCAL_FUNCS = {
+    "open_website": open_website, "youtube_search": youtube_search, "google_search": google_search,
+    "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact,
+    "add_reminder": add_reminder, "list_reminders": list_reminders,
+    "cancel_reminder": cancel_reminder, "get_time": get_time,
+    "get_weather": get_weather, "get_currency": get_currency,
+}
+
+
+def call_tool(ctx, name, args):
+    """AI chaqirgan vositani bajaradi: serverda yoki foydalanuvchi kompyuterida."""
+    if name in REMOTE_TOOLS:
+        return run_remote(ctx, name, args)
+    func = LOCAL_FUNCS.get(name)
+    if not func:
+        return "Noma'lum vosita."
+    return func(ctx, **args)
+
+
+def _tool(name, description, properties=None, required=None):
+    return {"name": name, "description": description,
+            "input_schema": {"type": "object", "properties": properties or {},
+                             "required": required or []}}
+
+
+_str = {"type": "string"}
+
+
+def build_tools(ctx):
+    """AI ga beriladigan vositalar. Ilovalar ro'yxati foydalanuvchi kompyuteridan olinadi."""
+    device = ctx.device
+    apps = (device.apps if device else None) or []
+    app_desc = ("Kompyuterdagi ilova nomi. Mavjudlari: " + ", ".join(apps)) if apps else \
+        "Kompyuterdagi ilova nomi (kompyuter hozir ulanmagan)."
+    _app = {"type": "string", "description": app_desc}
+
+    return [
+        _tool("open_app", "Foydalanuvchi kompyuteridagi ilovani ochadi.", {"name": _app}, ["name"]),
+        _tool("close_app", "Foydalanuvchi kompyuteridagi ilovani yopadi.", {"name": _app}, ["name"]),
+        _tool("open_website", "Saytni foydalanuvchining brauzerida ochadi.", {"url": _str}, ["url"]),
+        _tool("youtube_search", "YouTube'da video qidiradi va foydalanuvchi brauzerida ochadi.",
+              {"query": _str}, ["query"]),
+        _tool("google_search", "Google qidiruv sahifasini foydalanuvchi brauzerida ochadi.",
+              {"query": _str}, ["query"]),
+        _tool("volume", "Kompyuter ovozini boshqaradi.",
+              {"action": {"type": "string", "enum": ["up", "down", "mute", "set"]},
+               "level": {"type": "integer", "description": "0-100, faqat action=set uchun"}}, ["action"]),
+        _tool("media",
+              "Kompyuterda ijro etilayotgan musiqa yoki videoni boshqaradi (YouTube, Spotify, pleyer). "
+              "play_pause: 'to'xtat', 'pauza', 'davom ettir', 'qo'y', 'yoq'. next: 'keyingisi', "
+              "'boshqa qo'shiq', 'o'tkaz', 'almashtir'. prev: 'oldingisi', 'orqaga qaytar'. "
+              "Gap musiqa haqida bo'lsa, so'z noto'g'ri tanilgan bo'lsa ham shu vositani tanla.",
+              {"action": {"type": "string", "enum": ["play_pause", "next", "prev"]}}, ["action"]),
+        _tool("brightness", "Kompyuter ekrani yorug'ligini o'rnatadi (0-100).",
+              {"level": {"type": "integer"}}, ["level"]),
+        _tool("screenshot", "Kompyuter ekranining rasmini oladi va o'sha kompyuterda saqlaydi."),
+        _tool("battery", "Kompyuter batareyasi holatini aytadi."),
+        _tool("power_action",
+              "Kompyuterni qulflash, uxlatish, o'chirish, qayta yoqish yoki o'chirishni bekor qilish. "
+              "sleep, shutdown, restart uchun AVVAL foydalanuvchidan so'rab, u aniq 'ha' deganidan keyingina chaqir.",
+              {"action": {"type": "string",
+                          "enum": ["lock", "sleep", "shutdown", "restart", "cancel_shutdown"]}}, ["action"]),
+        _tool("set_user_name", "Odam ismini aytganda yoki boshqa odam ekanini aytganda chaqir.",
+              {"name": _str}, ["name"]),
+        _tool("remember_fact", "Odam haqida muhim ma'lumotni doimiy xotiraga yozadi "
+              "(yoshi, kasbi, qiziqishlari, iltimoslari va h.k.).", {"fact": _str}, ["fact"]),
+        _tool("forget_fact", "Xotiradan kalit so'z bo'yicha ma'lumotni o'chiradi.", {"keyword": _str}, ["keyword"]),
+        _tool("add_reminder", "Eslatma qo'yadi. Yoki minutes (hozirdan necha daqiqa keyin), "
+              "yoki at ('YYYY-MM-DD HH:MM', Toshkent vaqti) ber.",
+              {"text": _str, "minutes": {"type": "number"}, "at": _str}, ["text"]),
+        _tool("list_reminders", "Kutilayotgan eslatmalar ro'yxati."),
+        _tool("cancel_reminder", "Eslatmani raqami bo'yicha bekor qiladi.",
+              {"reminder_id": {"type": "integer"}}, ["reminder_id"]),
+        _tool("get_time", "Hozirgi sana va vaqt."),
+        _tool("get_weather", "Ob-havo: hozirgi va ertangi. Shahar nomini inglizcha ber (Tashkent, Samarkand).",
+              {"city": _str}),
+        _tool("get_currency", "O'zbekiston Markaziy banki valyuta kursi.",
+              {"codes": {"type": "array", "items": _str, "description": "Masalan ['USD','EUR']"}}),
+    ]

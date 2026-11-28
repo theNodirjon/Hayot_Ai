@@ -1,0 +1,19 @@
+# /etc/caddy/Caddyfile — HTTPS sertifikatini o'zi oladi va yangilab turadi.
+# hayot.example.uz ni o'z domeningizga almashtiring.
+hayot.example.uz {
+	encode gzip
+
+	handle_path /static/* {
+		root * /srv/hayot/staticfiles
+		file_server
+	}
+
+	handle_path /media/* {
+		root * /srv/hayot/media
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8000
+	}
+}

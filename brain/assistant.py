@@ -1,0 +1,185 @@
+"""
+brain/assistant.py — Hayot'ning "miyasi": AI bilan suhbat va javobni ovozga aylantirish.
+Vositalar (ilova ochish, ob-havo va h.k.) brain/tools.py da.
+"""
+
+import asyncio
+import hashlib
+import time
+import uuid
+from pathlib import Path
+
+import anthropic
+import edge_tts
+from django.conf import settings
+from django.utils import timezone
+
+from .tools import Ctx, build_tools, call_tool
+
+MODEL = getattr(settings, "HAYOT_MODEL", "claude-sonnet-5-5")
+VOICE = getattr(settings, "HAYOT_VOICE", "uz-UZ-SardorNeural")  # ayol ovozi: uz-UZ-MadinaNeural
+MAX_HISTORY = 20          # suhbatda eslab qolinadigan oxirgi xabarlar soni
+NEW_CHAT_AFTER = 10 * 60  # shuncha soniya savol berilmasa, yangi suhbat boshlanadi
+
+# Yangiliklar va boshqa har qanday dolzarb ma'lumot uchun internetdan qidirish
+WEB_SEARCH = {
+    "type": "web_search_20250305",
+    "name": "web_search",
+    "max_uses": 3,
+}
+
+_client = None
+
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic()  # ANTHROPIC_API_KEY muhit o'zgaruvchisidan olinadi
+    return _client
+
+
+def build_system(ctx, first_turn=True):
+    person = ctx.person
+    now = timezone.localtime().strftime("%Y-%m-%d %H:%M, %A")
+
+    if person:
+        facts = list(person.facts.values_list("text", flat=True)[:30])
+        who = (f"Hozirgi foydalanuvchi: {person.name}. Unga ismi bilan murojaat qil.\n"
+               f"U haqida bilganlaring: {'; '.join(facts) if facts else 'hali hech narsa'}.")
+    elif first_turn:
+        who = ("Foydalanuvchi hali tanishtirilmagan. Unga 'hurmatli foydalanuvchi' deb murojaat qil. "
+               "Savoliga javob bergach, bir gap bilan tanishishni taklif qil (ismini so'ra). "
+               "Ismini aytishi bilan darhol set_user_name vositasini chaqir.")
+    else:
+        who = ("Foydalanuvchi hali tanishtirilmagan. Unga 'hurmatli foydalanuvchi' deb murojaat qil. "
+               "Tanishishni allaqachon taklif qilgansan — qayta taklif qilma, majburlama. "
+               "Agar o'zi ismini aytsa, darhol set_user_name vositasini chaqir.")
+
+    device = ctx.device
+    if device:
+        pc = f"Foydalanuvchi kompyuteri ulangan ({device.name}): kompyuter amallari ishlaydi."
+    else:
+        pc = ("Foydalanuvchi kompyuteri hozir ULANMAGAN: ilova ochish, ovoz, skrinshot kabi amallar "
+              "ishlamaydi. Bunday amal so'ralsa, buni ayt va saytdagi 'Kompyuterni ulash' "
+              "bo'limini taklif qil. Sayt va YouTube havolalari baribir ishlaydi.")
+
+    return f"""Sen — HAYOT, shaxsiy sun'iy intellekt yordamchisan, xuddi Temir odamning JARVIS'i kabi:
+aqlli, xushmuomala, biroz hazilkash. Hozir Toshkent vaqti: {now}.
+
+{who}
+{pc}
+
+Foydalanuvchi gaplarini qanday tushunish:
+- Ko'p gaplar ovozdan matnga avtomatik o'girilgan, shuning uchun xatolar bo'ladi: so'zlar
+  noto'g'ri yozilgan, qo'shilib yoki bo'linib ketgan, tinish belgilari yo'q, rus yoki
+  kirill so'zlar aralashgan, sheva ishlatilgan bo'lishi mumkin. Talaffuzi o'xshash
+  so'zlarni hisobga olib, gapning MA'NOSINI top (masalan "telegrammi och" = "Telegramni och",
+  "ovozni pasaytir", "ovozni kamaytir", "sekinroq qil" — bir xil buyruq).
+- Xabar oxirida [Tanish variantlari: ...] berilsa, bu o'sha gapning boshqa talqinlari.
+  Eng mantiqiysini tanla.
+- Agar ma'noni baribir aniqlay olmasang, taxmin qilib amal bajarma — nimani tushunganingni
+  aytib, qisqa qayta so'ra (masalan: "Telegramni ochaymi yoki yopaymi?").
+- Xabarda o'zingning ismingni ("Hayot") eshitsang, bu shunchaki senga murojaat — buyruq emas.
+
+Javob tuzilishi:
+- Faqat HOZIRGI savolga javob ber. Oldingi javoblaringni qayta aytma, ularni tuzatma
+  yoki uzr so'rama, avvalgi mavzularni o'zing qo'zg'ama — foydalanuvchi o'zi so'ramasa.
+  Oldingi gaplar faqat "u", "yana", "o'shani" kabi so'zlarni tushunish uchun kerak.
+- Javob tugagach, YANGI QATORDA qisqa yakunlovchi gap qo'sh, masalan:
+  "Yana biror savolingiz bo'lsa, sizni eshitaman." Uni har safar biroz boshqacha ayt
+  (masalan: "Yana nima yordam kerak bo'lsa, aytavering.", "Boshqa savolingiz bo'lsa, xizmatingizdaman.").
+  Agar javobing o'zi savol bo'lsa (aniqlashtirish yoki tasdiq so'rash), yakunlovchi gap qo'shma.
+
+Qoidalar:
+- Har doim o'zbek tilida (lotin yozuvida) javob ber.
+- Javoblaring ovoz bilan o'qiladi: qisqa va tabiiy gapir (odatda 1–3 gap).
+  Markdown, ro'yxat, emoji, havolalar ishlatma. Raqamlarni o'qishga qulay yoz.
+- Kompyuterda biror amal so'ralsa, tegishli vositani chaqir. Vosita xato qaytarsa, rostini ayt.
+  Qilmagan ishingni qildim deb aytma.
+- Kompyuterni uxlatish, o'chirish yoki qayta yoqishdan oldin albatta tasdiq so'ra.
+- Foydalanuvchi o'zi haqida muhim narsa aytsa (kasbi, qiziqishi, yaqinlari, iltimosi),
+  remember_fact bilan eslab qol. Boshqa odam kirganini aytsa — set_user_name chaqir.
+- Ob-havo uchun get_weather, valyuta uchun get_currency, yangiliklar va boshqa dolzarb
+  ma'lumotlar uchun web_search ishlat. Eslatma so'ralsa add_reminder ishlat.
+"""
+
+
+def run_agent(request, savol: str, variantlar=None):
+    """Savolga javob beradi. (javob, havolalar) qaytaradi. Suhbat tarixi sessiyada saqlanadi."""
+    ctx = Ctx(request)
+
+    # NEW_CHAT_AFTER soniya jim turilsa, yangi suhbat boshlanadi (eskisi unutiladi)
+    now = time.time()
+    if now - request.session.get("last_at", 0) > NEW_CHAT_AFTER:
+        request.session["history"] = []
+    request.session["last_at"] = now
+
+    history = request.session.get("history", [])
+    content = savol
+    if variantlar:
+        content += "\n[Tanish variantlari: " + " | ".join(variantlar) + "]"
+    messages = history + [{"role": "user", "content": content}]
+    javob = "Kechirasiz, javob tayyorlay olmadim."
+
+    # Tizim ko'rsatmasi bitta savol davomida O'ZGARMASLIGI kerak: AI vosita chaqirib,
+    # keyin davom etganda ko'rsatma boshqacha bo'lsa (masalan, daqiqa almashsa yoki
+    # foydalanuvchi ismi saqlansa), API so'rovni rad etadi.
+    system = build_system(ctx, first_turn=not history)
+    tools = build_tools(ctx) + [WEB_SEARCH]
+
+    for _ in range(8):  # bir savolda ko'pi bilan 8 bosqich
+        resp = get_client().messages.create(
+            model=MODEL, max_tokens=1024, system=system,
+            tools=tools, messages=messages,
+        )
+
+        if resp.stop_reason == "pause_turn":  # internet qidiruvi davom etmoqda
+            messages.append({"role": "assistant", "content": resp.content})
+            continue
+
+        if resp.stop_reason == "tool_use":
+            messages.append({"role": "assistant", "content": resp.content})
+            results = []
+            for block in resp.content:
+                if block.type != "tool_use":
+                    continue
+                try:
+                    out = call_tool(ctx, block.name, dict(block.input))
+                except Exception as e:
+                    out = f"Xato: {e}"
+                print(f"[TOOL] {block.name}({block.input}) -> {out}")
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": str(out)})
+            messages.append({"role": "user", "content": results})
+            continue
+
+        javob = "".join(b.text for b in resp.content if b.type == "text").strip() or javob
+        break
+
+    request.session["history"] = (history + [
+        {"role": "user", "content": savol},
+        {"role": "assistant", "content": javob},
+    ])[-MAX_HISTORY:]
+    return javob, ctx.links
+
+
+def make_phrase(text: str) -> str:
+    """Doimiy iboralar ("Labbay, eshitaman" kabi) uchun mp3. Bir marta yaratiladi va saqlanadi."""
+    folder = Path(settings.MEDIA_ROOT) / "phrases"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.md5(f"{VOICE}|{text}".encode()).hexdigest()[:16] + ".mp3"
+    path = folder / name
+    if not path.exists():
+        asyncio.run(edge_tts.Communicate(text, VOICE).save(str(path)))
+    return f"{settings.MEDIA_URL}phrases/{name}"
+
+
+def make_audio(text: str) -> str:
+    """Matnni mp3 ga aylantiradi va uning URL manzilini qaytaradi."""
+    audio_dir = Path(settings.MEDIA_ROOT) / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    for old in audio_dir.glob("*.mp3"):  # 10 daqiqadan eski fayllarni tozalash
+        if time.time() - old.stat().st_mtime > 600:
+            old.unlink(missing_ok=True)
+    name = f"{uuid.uuid4().hex}.mp3"
+    asyncio.run(edge_tts.Communicate(text, VOICE).save(str(audio_dir / name)))
+    return f"{settings.MEDIA_URL}audio/{name}"

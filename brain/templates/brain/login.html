@@ -1,0 +1,20 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Kirish — HAYOT{% endblock %}
+{% block content %}
+    <h1>Xush kelibsiz</h1>
+    <p class="sub">Hayot bilan suhbatlashish uchun akkauntingizga kiring.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+            <ul class="errors"><li>Login yoki parol noto'g'ri.</li></ul>
+        {% endif %}
+        <label for="id_username">Login</label>
+        <input type="text" name="username" id="id_username" autocomplete="username" required autofocus>
+        <label for="id_password">Parol</label>
+        <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+        <button class="btn" type="submit">Kirish</button>
+    </form>
+
+    <p class="foot">Akkauntingiz yo'qmi? <a href="/register/{% if next %}?next={{ next|urlencode }}{% endif %}">Ro'yxatdan o'ting</a></p>
+{% endblock %}

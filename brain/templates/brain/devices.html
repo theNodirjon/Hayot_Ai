@@ -1,0 +1,110 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Kompyuterni ulash — HAYOT{% endblock %}
+{% block width %}640px{% endblock %}
+{% block style %}
+        .device-card { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
+        .device { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+        .perms-box { margin: 0; padding: 0 14px; border-top: 1px solid rgba(0, 210, 255, 0.08); }
+        .perms-box summary { margin: 0; padding: 10px 0; font-size: 0.85rem; }
+        .perms-box[open] summary { color: var(--cyan); }
+        .device .name { font-weight: 500; }
+        .device .meta { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+        .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+        .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+        .token-box {
+            border: 1px solid rgba(60, 255, 180, 0.4);
+            background: rgba(60, 255, 180, 0.06);
+            border-radius: 12px;
+            padding: 16px;
+            margin: 18px 0;
+        }
+        .token-box strong { color: var(--green); }
+        .add-row { display: flex; gap: 10px; }
+        .add-row input { flex: 1; min-width: 0; }
+        .add-row .btn { width: auto; margin: 0; padding: 0 18px; }
+        ol { padding-left: 20px; line-height: 1.7; color: var(--text); }
+        ol li { margin-bottom: 6px; }
+        .btn.download { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; padding: 14px; }
+        .steps { margin-top: 18px; }
+        .hint { color: var(--muted); font-size: 0.82rem; }
+        details { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 14px; }
+        summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; margin-bottom: 12px; }
+        .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+{% endblock %}
+{% block content %}
+    <div class="top">
+        <h1>Kompyuterni ulash</h1>
+        <a class="btn ghost small" href="/">← Hayot'ga qaytish</a>
+    </div>
+    <p class="sub">Hayot ilovalarni ochishi, ovozni boshqarishi va skrinshot olishi uchun kompyuteringizda kichik yordamchi dastur ishlab turishi kerak.</p>
+
+    {% if new_token %}
+        <div class="token-box">
+            <strong>Kompyuter qo'shildi.</strong> Uning kaliti quyida — u faqat hozir bir marta ko'rsatiladi, nusxalab oling:
+            <pre>{{ new_token }}</pre>
+            Kompyuteringizda buyruqlar oynasini (cmd) ochib, quyidagini yozing:
+            <pre>python agent.py --server {{ server_url }} --token {{ new_token }}</pre>
+            Dastur ishga tushgach, kalit saqlanib qoladi — keyingi safar shunchaki <code>python agent.py</code> yetarli.
+        </div>
+    {% endif %}
+
+    <h2>Ulangan kompyuterlar</h2>
+    {% for d in devices %}
+        <div class="device-card" id="d{{ d.pk }}">
+            <div class="device">
+                <div>
+                    <div class="name"><span class="dot {% if d.online %}on{% endif %}"></span>{{ d.name }}</div>
+                    <div class="meta">
+                        {% if d.online %}Hozir ulangan{% elif d.last_seen %}Oxirgi marta: {{ d.last_seen|date:"d.m.Y H:i" }}{% else %}Hali ulanmagan{% endif %}
+                        {% if d.apps %} · {{ d.apps|length }} ta ilova{% endif %}
+                    </div>
+                </div>
+                <form method="post" action="/devices/{{ d.pk }}/delete/" onsubmit="return confirm('{{ d.name|escapejs }} o\'chirilsinmi? U Hayot\'dan uziladi.');">
+                    {% csrf_token %}
+                    <button class="btn ghost small danger" type="submit">O'chirish</button>
+                </form>
+            </div>
+            <details class="perms-box">
+                <summary>Ruxsatlar</summary>
+                <form method="post" action="/devices/{{ d.pk }}/permissions/">
+                    {% csrf_token %}
+                    {% for key, label, on in d.permission_rows %}
+                    <label class="perm">
+                        <span>{{ label }}</span>
+                        <input type="checkbox" class="switch" name="perm" value="{{ key }}" {% if on %}checked{% endif %} onchange="this.form.submit()">
+                    </label>
+                    {% endfor %}
+                    <noscript><button class="btn small" type="submit">Saqlash</button></noscript>
+                </form>
+            </details>
+        </div>
+    {% empty %}
+        <p class="sub">Hali kompyuter qo'shilmagan.</p>
+    {% endfor %}
+
+    <h2>Yangi kompyuter qo'shish</h2>
+    <a class="btn download" href="/devices/download/">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        Hayot dasturini yuklab olish
+    </a>
+    <ol class="steps">
+        {% if has_exe %}
+        <li><strong>HayotAgent.exe</strong> ni yuklab oling va ishga tushiring.
+            <div class="hint">Windows "kompyuteringiz himoyalandi" desa: <em>Batafsil</em> → <em>Baribir ishga tushirish</em>.</div></li>
+        {% else %}
+        <li>Kompyuterda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> bo'lishi kerak (bir marta o'rnatiladi).</li>
+        <li><strong>HayotAgent.py</strong> ni yuklab oling va ustiga ikki marta bosing.</li>
+        {% endif %}
+        <li>Brauzerda sahifa ochiladi. <strong>Ruxsat berish</strong> ni bosing.</li>
+        <li>Tamom. Kompyuter yonganda Hayot o'zi ishga tushadi.</li>
+    </ol>
+
+    <details>
+        <summary>Qo'lda ulash (kalit bilan)</summary>
+        <form method="post" action="/devices/add/" class="add-row">
+            {% csrf_token %}
+            <input type="text" name="name" placeholder="Masalan: Uy noutbuki" maxlength="100">
+            <button class="btn" type="submit">Kalit olish</button>
+        </form>
+    </details>
+{% endblock %}

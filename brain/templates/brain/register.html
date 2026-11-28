@@ -1,0 +1,40 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Ro'yxatdan o'tish — HAYOT{% endblock %}
+{% block content %}
+    <h1>Ro'yxatdan o'tish</h1>
+    <p class="sub">Hayot sizni ismingiz bilan taniydi va siz haqingizdagi ma'lumotlarni faqat sizning akkauntingizda saqlaydi.</p>
+
+    <form method="post" novalidate>
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% csrf_token %}
+
+        <label for="id_first_name">Ismingiz</label>
+        <input type="text" name="first_name" id="id_first_name" value="{{ form.first_name.value|default_if_none:'' }}" required>
+        {% if form.first_name.errors %}<ul class="errors">{% for e in form.first_name.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+        <label for="id_username">Login</label>
+        <input type="text" name="username" id="id_username" autocomplete="username" value="{{ form.username.value|default_if_none:'' }}" required>
+        <div class="help">Lotin harflari, raqamlar va @ . + - _ belgilari.</div>
+        {% if form.username.errors %}<ul class="errors">{% for e in form.username.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+        <label for="id_password1">Parol</label>
+        <input type="password" name="password1" id="id_password1" autocomplete="new-password" required>
+        <div class="help">Kamida 8 ta belgi, faqat raqamlardan iborat bo'lmasin.</div>
+        {% if form.password1.errors %}<ul class="errors">{% for e in form.password1.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+        <label for="id_password2">Parolni takrorlang</label>
+        <input type="password" name="password2" id="id_password2" autocomplete="new-password" required>
+        {% if form.password2.errors %}<ul class="errors">{% for e in form.password2.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+        {% if need_invite %}
+            <label for="id_invite">Taklif kodi</label>
+            <input type="text" name="invite" id="id_invite" value="{{ form.invite.value|default_if_none:'' }}" required>
+            <div class="help">Kodni Hayot egasidan oling.</div>
+            {% if form.invite.errors %}<ul class="errors">{% for e in form.invite.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        {% endif %}
+
+        <button class="btn" type="submit">Ro'yxatdan o'tish</button>
+    </form>
+
+    <p class="foot">Akkauntingiz bormi? <a href="/login/{% if next %}?next={{ next|urlencode }}{% endif %}">Kiring</a></p>
+{% endblock %}

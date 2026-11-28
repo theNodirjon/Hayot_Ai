@@ -1,0 +1,77 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Kompyuterni ulash — HAYOT{% endblock %}
+{% block width %}460px{% endblock %}
+{% block style %}
+        .center { text-align: center; }
+        .pc {
+            width: 64px; height: 64px; margin: 4px auto 16px;
+            border-radius: 16px; border: 1px solid var(--line);
+            display: flex; align-items: center; justify-content: center;
+            color: var(--cyan); background: rgba(0, 210, 255, 0.06);
+        }
+        .pc.ok { color: var(--green); border-color: rgba(60, 255, 180, 0.4); background: rgba(60, 255, 180, 0.06); }
+        .pc.bad { color: var(--red); border-color: rgba(255, 107, 122, 0.4); background: rgba(255, 107, 122, 0.06); }
+        .pcname { font-size: 1.15rem; font-weight: 500; color: var(--text); }
+        .code { font-family: ui-monospace, Consolas, monospace; letter-spacing: 3px; color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+        .perms-title { text-align: left; color: var(--muted); font-size: 0.85rem; margin: 22px 0 6px; }
+        .perms { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px; }
+        .help.left { text-align: left; }
+        .warn { color: var(--muted); font-size: 0.82rem; line-height: 1.5; margin-top: 14px; text-align: left; }
+        .actions { display: flex; gap: 10px; margin-top: 22px; }
+        .actions .btn { margin: 0; }
+{% endblock %}
+{% block content %}
+<div class="center">
+{% if state == "pending" %}
+    <div class="pc">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+    </div>
+    <h1>Kompyuter ulanmoqchi</h1>
+    <div class="pcname">{{ pair.name }}</div>
+    <div class="code">{{ pair.code }}</div>
+
+    <form method="post">
+        {% csrf_token %}
+        <div class="perms-title">Hayot nimalarga ruxsat oladi:</div>
+        <div class="perms">
+            {% for key, label, default in permissions %}
+            <label class="perm">
+                <span>{{ label }}</span>
+                <input type="checkbox" class="switch" name="perm" value="{{ key }}" {% if default %}checked{% endif %}>
+            </label>
+            {% endfor %}
+        </div>
+        <div class="help left">Ruxsatlarni keyin ham "Kompyuterni ulash" sahifasida o'zgartirish mumkin.</div>
+        <div class="actions">
+            <button class="btn ghost" type="submit" name="action" value="deny">Rad etish</button>
+            <button class="btn" type="submit" name="action" value="allow">Ruxsat berish</button>
+        </div>
+    </form>
+    <p class="warn">Faqat hozir o'zingiz ishga tushirgan Hayot dasturi bo'lsa ruxsat bering. Kompyuter <strong>{{ user.first_name|default:user.username }}</strong> akkauntiga ulanadi.</p>
+
+{% elif state == "approved" %}
+    <div class="pc ok">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </div>
+    <h1>Kompyuter ulandi</h1>
+    <p class="sub">«{{ pair.name }}» endi Hayot buyruqlarini bajaradi. Kompyuter yonganda dastur o'zi ishga tushadi.</p>
+    <a class="btn" href="/">Hayot'ga o'tish</a>
+
+{% elif state == "denied" %}
+    <div class="pc bad">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </div>
+    <h1>Rad etildi</h1>
+    <p class="sub">Kompyuter ulanmadi. Fikringiz o'zgarsa, dasturni qayta ishga tushiring.</p>
+    <a class="btn ghost" href="/">Hayot'ga o'tish</a>
+
+{% else %}
+    <div class="pc bad">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    </div>
+    <h1>Havola eskirgan</h1>
+    <p class="sub">Bu ulanish havolasi 10 daqiqa ichida ishlatilmagan yoki allaqachon ishlatilgan. Hayot dasturini kompyuteringizda qayta ishga tushiring.</p>
+    <a class="btn ghost" href="/devices/">Kompyuterni ulash sahifasi</a>
+{% endif %}
+</div>
+{% endblock %}

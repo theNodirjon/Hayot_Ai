@@ -1,0 +1,418 @@
+import json
+import time
+from datetime import timedelta
+
+from django import forms
+from django.conf import settings
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
+import re
+
+from django.http import FileResponse, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from .assistant import make_audio, make_phrase, run_agent
+import random
+
+from .models import PERMISSIONS, Command, Device, PairRequest, Person, Reminder, clean_permissions
+from .tools import Ctx
+
+need_login = login_required(login_url="/login/")
+
+# Hayot tinglash paytida aytadigan qisqa iboralar (har safar tasodifiy bittasi tanlanadi).
+# Matnni o'zgartirsangiz, yangi ovoz fayli o'zi yaratiladi.
+PHRASES = {
+    "wake": ["Labbay, eshitaman.", "Ha, sizni eshityapman.", "Labbay, xizmatingizdaman."],
+    "still": ["Men hali ham sizni tinglayapman.", "Eshityapman, gapiravering."],
+    "bye": ["Mayli, kerak bo'lsam chaqiring.", "Yaxshi, kerak bo'lsam, Hayot deng."],
+}
+
+
+# ======================= Akkaunt =======================
+def _attach_person(request):
+    """Kirgandan keyin Hayot foydalanuvchini ismi bilan taniydi."""
+    user = request.user
+    name = (user.first_name or user.username).strip()
+    person, _ = Person.objects.get_or_create(owner=user, name=name)
+    request.session["person_id"] = person.id
+
+
+class HayotLoginView(LoginView):
+    template_name = "brain/login.html"
+    next_page = "/"
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        _attach_person(self.request)
+        return response
+
+
+class RegisterForm(UserCreationForm):
+    first_name = forms.CharField(label="Ismingiz", max_length=100)
+    invite = forms.CharField(label="Taklif kodi", max_length=100, required=False)
+
+    class Meta(UserCreationForm.Meta):
+        fields = ("username", "first_name")
+
+    def clean_invite(self):
+        code = getattr(settings, "HAYOT_INVITE_CODE", "")
+        value = self.cleaned_data.get("invite", "")
+        if code and value.strip() != code:
+            raise forms.ValidationError("Taklif kodi noto'g'ri.")
+        return value
+
+
+def _safe_next(request):
+    """Ro'yxatdan o'tgach qaytiladigan sahifa (masalan, kompyuterni ulash sahifasi)."""
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()},
+                                               require_https=request.is_secure()):
+        return nxt
+    return ""
+
+
+def register(request):
+    nxt = _safe_next(request)
+    if request.user.is_authenticated:
+        return redirect(nxt or "/")
+    form = RegisterForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        login(request, user)
+        _attach_person(request)
+        return redirect(nxt or "/")
+    return render(request, "brain/register.html", {
+        "form": form, "need_invite": bool(getattr(settings, "HAYOT_INVITE_CODE", "")),
+        "next": nxt,
+    })
+
+
+# ======================= Asosiy sahifa va suhbat =======================
+@need_login
+def index(request):
+    return render(request, "brain/index.html")
+
+
+@need_login
+def me(request):
+    """Sahifa ochilganda: joriy odam ismi va kompyuter ulanganmi."""
+    ctx = Ctx(request)
+    person = ctx.person
+    device = ctx.device
+    return JsonResponse({
+        "foydalanuvchi": person.name if person else None,
+        "kompyuter": device.name if device else None,
+    })
+
+
+@need_login
+def ask(request):
+    savol = request.GET.get("savol", "").strip()[:1000]
+    if not savol:
+        return JsonResponse({"xato": "Savol bo'sh."})
+
+    # Ovozdan tanishning muqobil variantlari (brauzer yuboradi)
+    try:
+        variantlar = json.loads(request.GET.get("variantlar", "[]"))
+        variantlar = [str(v)[:300] for v in variantlar if v][:3]
+    except (ValueError, TypeError):
+        variantlar = []
+
+    try:
+        javob, havolalar = run_agent(request, savol, variantlar)
+    except Exception as e:
+        print("AI xatosi:", e)
+        return JsonResponse({"xato": "AI bilan bog'lanishda xato yuz berdi. Birozdan keyin qayta urinib ko'ring."})
+
+    try:
+        audio_url = make_audio(javob)
+    except Exception as e:
+        print("TTS xatosi:", e)
+        audio_url = None
+
+    person = Ctx(request).person
+    return JsonResponse({"javob": javob, "audio_url": audio_url, "havolalar": havolalar,
+                         "foydalanuvchi": person.name if person else None})
+
+
+@need_login
+def reminders_due(request):
+    """Sahifa har 20 soniyada so'raydi: shu akkauntning vaqti kelgan eslatmalari bormi?"""
+    due = list(Reminder.objects.filter(owner=request.user, done=False, due_at__lte=timezone.now())
+               .select_related("person"))
+    if not due:
+        return JsonResponse({"items": []})
+
+    parts = []
+    for r in due:
+        murojaat = r.person.name if r.person else "Hurmatli foydalanuvchi"
+        parts.append(f"{murojaat}, eslatma: {r.text}.")
+        r.done = True
+        r.save(update_fields=["done"])
+    javob = " ".join(parts)
+
+    try:
+        audio_url = make_audio(javob)
+    except Exception as e:
+        print("TTS xatosi:", e)
+        audio_url = None
+    return JsonResponse({"items": [r.text for r in due], "javob": javob, "audio_url": audio_url})
+
+
+@need_login
+def phrases(request):
+    """Tinglash iboralarining ovoz fayllari."""
+    out = {}
+    for key, texts in PHRASES.items():
+        urls = []
+        for t in texts:
+            try:
+                urls.append(make_phrase(t))
+            except Exception as e:
+                print("Ibora ovozi yaratilmadi:", t, e)
+        out[key] = urls
+    return JsonResponse(out)
+
+
+@need_login
+def new_chat(request):
+    """Yangi suhbat: eski suhbat unutiladi, odam esa o'zgarmaydi."""
+    request.session.pop("history", None)
+    return JsonResponse({"ok": True})
+
+
+@need_login
+def reset(request):
+    """Odamni almashtirish (masalan, oila a'zosi): suhbat va joriy odam tozalanadi."""
+    request.session.pop("history", None)
+    request.session.pop("person_id", None)
+    return JsonResponse({"ok": True})
+
+
+# ======================= Kompyuterni ulash =======================
+@need_login
+def devices(request):
+    new_token = request.session.pop("new_device_token", None)
+    return render(request, "brain/devices.html", {
+        "devices": Device.objects.filter(owner=request.user).order_by("-created_at"),
+        "new_token": new_token,
+        "server_url": request.build_absolute_uri("/").rstrip("/"),
+        "has_exe": AGENT_EXE.exists(),
+    })
+
+
+# Tayyor dastur (build_agent.py yaratadi). Bo'lmasa agent.py beriladi.
+AGENT_EXE = settings.BASE_DIR / "downloads" / "HayotAgent.exe"
+AGENT_PY = settings.BASE_DIR / "agent.py"
+
+
+@need_login
+def agent_download(request):
+    """Yordamchi dasturni yuklab berish. Server manzili ichiga yozilgan bo'ladi."""
+    if AGENT_EXE.exists():
+        return FileResponse(open(AGENT_EXE, "rb"), as_attachment=True, filename="HayotAgent.exe")
+    server = request.build_absolute_uri("/").rstrip("/")
+    code = AGENT_PY.read_text(encoding="utf-8")
+    code = re.sub(r'^DEFAULT_SERVER = .*$', f'DEFAULT_SERVER = "{server}"', code, count=1, flags=re.M)
+    resp = HttpResponse(code, content_type="text/x-python; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="HayotAgent.py"'
+    return resp
+
+
+@need_login
+def pair_approve(request, code):
+    """Kompyuter ochgan sahifa: "Ruxsat berasizmi?" """
+    pair = PairRequest.objects.filter(code=code.upper()).first()
+    if not pair or pair.expired:
+        return render(request, "brain/pair.html", {"state": "expired"})
+    if request.method == "POST" and pair.status == PairRequest.PENDING:
+        if request.POST.get("action") == "allow":
+            pair.device = Device.objects.create(owner=request.user, name=pair.name,
+                                                permissions=clean_permissions(request.POST.getlist("perm")))
+            pair.status = PairRequest.APPROVED
+        else:
+            pair.status = PairRequest.DENIED
+        pair.save(update_fields=["device", "status"])
+        # Natijani darhol ko'rsatamiz: agent kalitni olgach so'rov o'chiriladi
+        return render(request, "brain/pair.html", {"state": pair.status, "pair": pair})
+    if pair.status == PairRequest.APPROVED and (not pair.device or pair.device.owner_id != request.user.id):
+        return render(request, "brain/pair.html", {"state": "expired"})
+    return render(request, "brain/pair.html", {
+        "state": pair.status, "pair": pair,
+        "permissions": [(key, label, default) for key, label, _, default in PERMISSIONS],
+    })
+
+
+@need_login
+@require_POST
+def device_permissions(request, pk):
+    """Foydalanuvchi kompyuter ruxsatlarini qo'lda yoqadi/o'chiradi."""
+    device = get_object_or_404(Device, pk=pk, owner=request.user)
+    device.permissions = clean_permissions(request.POST.getlist("perm"))
+    device.save(update_fields=["permissions"])
+    return redirect(f"/devices/#d{device.pk}")
+
+
+@need_login
+@require_POST
+def duck(request):
+    """Tinglash paytida kompyuterdagi musiqa ovozini vaqtincha pasaytirish (on=1) va qaytarish (on=0)."""
+    device = Ctx(request).device
+    if not device or not device.allows("duck"):
+        return JsonResponse({"ok": False})
+    on = request.POST.get("on") == "1"
+    if not on:
+        # Pasaytirish buyrug'i hali yetib bormagan bo'lsa — ikkalasi ham kerak emas
+        waiting = Command.objects.filter(device=device, tool="duck", status=Command.PENDING, args__on=True)
+        if waiting.exists():
+            waiting.delete()
+            return JsonResponse({"ok": True})
+    cmd = Command.objects.create(device=device, tool="duck", args={"on": on})
+    if not on:
+        return JsonResponse({"ok": True})
+    # Ovoz haqiqatan pasayganini kutamiz (ko'pi bilan 3 soniya), shunda brauzer
+    # undan oldin eshitilgan musiqani tashlab yuboradi
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        time.sleep(0.2)
+        cmd.refresh_from_db(fields=["status", "result"])
+        if cmd.status in (Command.DONE, Command.FAILED):
+            return JsonResponse({"ok": True, "applied": cmd.status == Command.DONE
+                                 and "pasaytirildi" in cmd.result})
+    return JsonResponse({"ok": True, "applied": False})
+
+
+@need_login
+@require_POST
+def device_add(request):
+    name = request.POST.get("name", "").strip()[:100] or "Kompyuter"
+    device = Device.objects.create(owner=request.user, name=name)
+    # Kalit faqat bir marta ko'rsatiladi
+    request.session["new_device_token"] = device.token
+    return redirect("/devices/")
+
+
+@need_login
+@require_POST
+def device_delete(request, pk):
+    get_object_or_404(Device, pk=pk, owner=request.user).delete()
+    return redirect("/devices/")
+
+
+# ======================= agent.py uchun API =======================
+def _device_from_request(request):
+    auth = request.headers.get("Authorization", "")
+    token = auth.removeprefix("Token ").strip()
+    if not token:
+        return None
+    return Device.objects.filter(token=token).first()
+
+
+@csrf_exempt
+def agent_poll(request):
+    """agent.py har ~1.5 soniyada so'raydi: men uchun buyruq bormi?"""
+    device = _device_from_request(request)
+    if not device:
+        return JsonResponse({"xato": "Kalit noto'g'ri"}, status=401)
+
+    fields = ["last_seen"]
+    device.last_seen = timezone.now()
+    if request.method == "POST":
+        try:
+            body = json.loads(request.body or "{}")
+        except ValueError:
+            body = {}
+        apps = body.get("apps")
+        if isinstance(apps, list):
+            device.apps = [str(a)[:50] for a in apps][:50]
+            fields.append("apps")
+    device.save(update_fields=fields)
+
+    # 30 soniyadan eski, olinmagan buyruqlarni bekor qilamiz
+    Command.objects.filter(device=device, status=Command.PENDING,
+                           created_at__lt=timezone.now() - timedelta(seconds=30)) \
+        .update(status=Command.FAILED, result="Eskirgan buyruq.", finished_at=timezone.now())
+
+    # Eski buyruqlar tarixini vaqti-vaqti bilan tozalaymiz
+    if random.random() < 0.01:
+        Command.objects.filter(device=device, created_at__lt=timezone.now() - timedelta(days=2)).delete()
+
+    pending = list(Command.objects.filter(device=device, status=Command.PENDING)[:5])
+    Command.objects.filter(id__in=[c.id for c in pending]).update(status=Command.SENT)
+    return JsonResponse({
+        "commands": [{"id": c.id, "tool": c.tool, "args": c.args} for c in pending],
+        "allowed": device.allowed_tools(),
+    })
+
+
+@csrf_exempt
+@require_POST
+def agent_result(request):
+    """agent.py buyruq natijasini yuboradi."""
+    device = _device_from_request(request)
+    if not device:
+        return JsonResponse({"xato": "Kalit noto'g'ri"}, status=401)
+    try:
+        body = json.loads(request.body or "{}")
+        cmd = Command.objects.get(id=int(body["id"]), device=device)
+    except (ValueError, KeyError, TypeError, Command.DoesNotExist):
+        return JsonResponse({"xato": "Buyruq topilmadi"}, status=404)
+    cmd.status = Command.DONE if body.get("ok") else Command.FAILED
+    cmd.result = str(body.get("result", ""))[:2000]
+    cmd.finished_at = timezone.now()
+    cmd.save(update_fields=["status", "result", "finished_at"])
+    return JsonResponse({"ok": True})
+
+
+# ======================= Kompyuterni ruxsat orqali ulash =======================
+def _json_body(request):
+    try:
+        data = json.loads(request.body or "{}")
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+@csrf_exempt
+@require_POST
+def agent_pair_start(request):
+    """agent.py birinchi marta ishga tushganda: ulanish so'rovini yaratadi."""
+    old = timezone.now() - timedelta(minutes=PairRequest.EXPIRE_MINUTES)
+    PairRequest.objects.filter(created_at__lt=old).delete()
+    if PairRequest.objects.filter(status=PairRequest.PENDING).count() > 300:
+        return JsonResponse({"xato": "Juda ko'p so'rov, birozdan keyin urinib ko'ring."}, status=429)
+    name = str(_json_body(request).get("name", "")).strip()[:100] or "Kompyuter"
+    pair = PairRequest.objects.create(name=name)
+    return JsonResponse({
+        "code": pair.code,
+        "secret": pair.secret,
+        "url": request.build_absolute_uri(f"/ulash/{pair.code}/"),
+        "expires_in": PairRequest.EXPIRE_MINUTES * 60,
+    })
+
+
+@csrf_exempt
+@require_POST
+def agent_pair_check(request):
+    """agent.py har 2 soniyada so'raydi: foydalanuvchi ruxsat berdimi?"""
+    secret = str(_json_body(request).get("secret", ""))
+    pair = PairRequest.objects.filter(secret=secret).select_related("device").first() if secret else None
+    if not pair or pair.expired:
+        if pair:
+            pair.delete()
+        return JsonResponse({"status": "expired"})
+    if pair.status == PairRequest.PENDING:
+        return JsonResponse({"status": "pending"})
+    if pair.status == PairRequest.DENIED or not pair.device:
+        pair.delete()
+        return JsonResponse({"status": "denied"})
+    token, owner = pair.device.token, pair.device.owner
+    pair.delete()   # kalit faqat bir marta beriladi
+    return JsonResponse({"status": "approved", "token": token,
+                         "user": owner.first_name or owner.username})

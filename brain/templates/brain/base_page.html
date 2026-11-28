@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}HAYOT{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #04070f;
+            --panel: rgba(12, 22, 40, 0.78);
+            --line: rgba(0, 210, 255, 0.18);
+            --cyan: #00d2ff;
+            --green: #3cffb4;
+            --red: #ff6b7a;
+            --text: #e6f4ff;
+            --muted: #7f95ad;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background:
+                radial-gradient(ellipse at 50% 10%, rgba(0, 120, 200, 0.18), transparent 60%),
+                linear-gradient(rgba(0, 210, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 32px,
+                linear-gradient(90deg, rgba(0, 210, 255, 0.035) 1px, transparent 1px) 0 0 / 32px 100%,
+                var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 48px 16px;
+        }
+        a { color: var(--cyan); }
+        .logo {
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 700;
+            letter-spacing: 8px;
+            color: var(--cyan);
+            text-shadow: 0 0 14px rgba(0, 210, 255, 0.55);
+            font-size: 1.6rem;
+            text-decoration: none;
+            margin-bottom: 28px;
+        }
+        .card {
+            width: 100%;
+            max-width: {% block width %}400px{% endblock %};
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            padding: 28px;
+            backdrop-filter: blur(8px);
+        }
+        h1 { font-size: 1.25rem; margin: 0 0 6px; font-weight: 500; }
+        h2 { font-size: 1rem; margin: 28px 0 10px; font-weight: 500; }
+        .sub { color: var(--muted); margin: 0 0 22px; font-size: 0.92rem; line-height: 1.5; }
+        label { display: block; font-size: 0.85rem; color: var(--muted); margin: 14px 0 6px; }
+        input[type=text], input[type=password] {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 11px 13px;
+            color: var(--text);
+            font: inherit;
+            outline: none;
+        }
+        input:focus { border-color: var(--cyan); }
+        .btn {
+            display: inline-block;
+            margin-top: 22px;
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            background: var(--cyan);
+            color: var(--bg);
+            font: inherit;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: center;
+            text-decoration: none;
+        }
+        .btn.ghost { background: transparent; color: var(--cyan); border: 1px solid var(--line); }
+        .btn.small { width: auto; margin: 0; padding: 7px 12px; font-size: 0.85rem; }
+        .btn.danger { color: var(--red); border-color: rgba(255, 107, 122, 0.35); }
+        .errors { color: var(--red); font-size: 0.85rem; margin: 6px 0 0; padding: 0; list-style: none; }
+        .help { color: var(--muted); font-size: 0.78rem; margin-top: 4px; }
+        .foot { text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 20px; }
+        code, pre {
+            font-family: ui-monospace, Consolas, monospace;
+            background: rgba(0, 0, 0, 0.45);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+        }
+        code { padding: 1px 6px; font-size: 0.88em; }
+        pre { padding: 12px 14px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+        /* Yoqish/o'chirish tugmasi (ruxsatlar uchun) */
+        .perm {
+            display: flex; align-items: center; justify-content: space-between; gap: 14px;
+            margin: 0; padding: 10px 0; color: var(--text); font-size: 0.92rem; cursor: pointer;
+            border-bottom: 1px solid rgba(0, 210, 255, 0.08);
+        }
+        .perm:last-child { border-bottom: none; }
+        .switch {
+            appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+            width: 40px; height: 22px; border-radius: 11px; position: relative; cursor: pointer;
+            background: rgba(127, 149, 173, 0.35); transition: background .2s;
+        }
+        .switch::after {
+            content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+            border-radius: 50%; background: #fff; transition: transform .2s;
+        }
+        .switch:checked { background: var(--cyan); }
+        .switch:checked::after { transform: translateX(18px); }
+        .switch:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+        {% block style %}{% endblock %}
+    </style>
+</head>
+<body>
+    <a class="logo" href="/">HAYOT</a>
+    <div class="card">
+        {% block content %}{% endblock %}
+    </div>
+</body>
+</html>
