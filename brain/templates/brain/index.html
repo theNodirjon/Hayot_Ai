@@ -125,6 +125,10 @@
             word-break: break-all;
         }
         .link-card:hover { background: rgba(0, 210, 255, 0.08); }
+        .link-card.app {
+            background: var(--cyan); color: var(--bg); border-color: var(--cyan);
+            font-weight: 600; padding: 10px 16px; word-break: normal;
+        }
 
         .link-btn {
             background: none;
@@ -571,9 +575,9 @@
         <div class="logo">HAYOT</div>
         <div class="header-right">
             <span id="clock">--:--</span>
-            <a class="user-chip pc-chip" id="pc-chip" href="/devices/" title="Kompyuterni ulash">
+            <a class="user-chip pc-chip" id="pc-chip" href="/devices/" title="Qurilmalar">
                 <span class="dot off" id="pc-dot"></span>
-                <span id="pc-name">Kompyuter ulanmagan</span>
+                <span id="pc-name">Qurilmalar</span>
             </a>
             <div class="user-chip">
                 <span class="dot"></span>
@@ -1165,24 +1169,58 @@
             return res.json();
         }
 
-        // Hayot ochgan havolalar (sayt, YouTube): suhbatda tugma bo'lib chiqadi va yangi oynada ochiladi
+        // Hayot ochgan havolalar: sayt, YouTube yoki telefondagi ilova (Telegram, qo'ng'iroq, SMS...).
+        // Suhbatda tugma bo'lib chiqadi va darhol ochishga harakat qilinadi.
         function showLinks(links) {
             if (!links || !links.length) return;
             const last = logEl.querySelector('.msg.hayot:last-child') || logEl.lastElementChild;
             links.forEach(l => {
                 const a = document.createElement('a');
-                a.className = 'link-card';
+                a.className = 'link-card' + (l.app ? ' app' : '');
                 a.href = l.url;
-                a.target = '_blank';
-                a.rel = 'noopener';
-                a.textContent = '↗ ' + l.title;
+                if (/^https?:/.test(l.url)) { a.target = '_blank'; a.rel = 'noopener'; }
+                a.textContent = (l.app ? '▶ Ochish: ' : '↗ ') + l.title;
                 const wrap = document.createElement('div');
                 wrap.append(a);
                 last.append(wrap);
             });
             logEl.scrollTop = logEl.scrollHeight;
-            // Brauzer ruxsat bersa, birinchisini darhol ochadi; ruxsat bermasa — tugma turibdi
-            try { window.open(links[0].url, '_blank', 'noopener'); } catch (e) {}
+            // Brauzer ruxsat bersa, birinchisini darhol ochadi. Ruxsat bermasa (ko'pincha
+            // ovozli buyruqdan keyin) — tugma turibdi, uni bir marta bosish kifoya.
+            const first = links[0];
+            try {
+                if (first.app && !/^https?:/.test(first.url)) {
+                    // Ilova havolasi (intent:, tel:, sms:...) — sahifa o'z joyida qoladi.
+                    // Hayot javobini aytib ulgurishi uchun biroz kutamiz.
+                    setTimeout(() => { window.location.href = first.url; }, 1200);
+                } else {
+                    window.open(first.url, '_blank', 'noopener');
+                }
+            } catch (e) {}
+        }
+
+        // ---------- Qaysi qurilmadan yozilyapti (telefon / kompyuter) ----------
+        // Server shunga qarab ilovani telefonda yoki kompyuterda ochadi.
+        const UA = navigator.userAgent;
+        const IS_IPAD = /iPad/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+        const CLIENT = {
+            type: IS_IPAD || /Tablet/.test(UA) ? 'tablet'
+                : /Android|iPhone|iPod|Mobile/i.test(UA) ? 'phone' : 'desktop',
+            os: /Android/i.test(UA) ? 'android'
+                : (/iPhone|iPod/.test(UA) || IS_IPAD) ? 'ios'
+                : /Windows/.test(UA) ? 'windows' : /Mac/.test(UA) ? 'mac'
+                : /Linux/.test(UA) ? 'linux' : 'other',
+            battery: null,
+            charging: null,
+        };
+        // Batareya (Android Chrome ko'rsatadi, iPhone Safari ko'rsatmaydi)
+        if (navigator.getBattery) {
+            navigator.getBattery().then(b => {
+                const upd = () => { CLIENT.battery = Math.round(b.level * 100); CLIENT.charging = b.charging; };
+                upd();
+                b.addEventListener('levelchange', upd);
+                b.addEventListener('chargingchange', upd);
+            }).catch(() => {});
         }
 
         async function send(text, alts = []) {
@@ -1191,6 +1229,7 @@
             const params = new URLSearchParams({ savol: text });
             const uniq = [...new Set(alts)].filter(a => a && a !== text).slice(0, 3);
             if (uniq.length) params.set('variantlar', JSON.stringify(uniq));
+            params.set('qurilma', JSON.stringify(CLIENT));
             try {
                 const data = await getJSON(`/ask/?${params}`);
                 if ('foydalanuvchi' in data) setUser(data.foydalanuvchi);
@@ -1227,7 +1266,7 @@
         function setPc(name) {
             pcOnline = !!name;
             $('pc-dot').classList.toggle('off', !name);
-            $('pc-name').textContent = name ? name : "Kompyuter ulanmagan";
+            $('pc-name').textContent = name ? name : "Qurilmalar";
         }
 
         async function refreshMe(withUser) {

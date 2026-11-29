@@ -59,14 +59,33 @@ def build_system(ctx, first_turn=True):
     if device:
         pc = f"Foydalanuvchi kompyuteri ulangan ({device.name}): kompyuter amallari ishlaydi."
     else:
-        pc = ("Foydalanuvchi kompyuteri hozir ULANMAGAN: ilova ochish, ovoz, skrinshot kabi amallar "
-              "ishlamaydi. Bunday amal so'ralsa, buni ayt va saytdagi 'Kompyuterni ulash' "
-              "bo'limini taklif qil. Sayt va YouTube havolalari baribir ishlaydi.")
+        pc = ("Foydalanuvchi kompyuteri hozir ULANMAGAN: kompyuterda ilova ochish, ovoz, skrinshot kabi "
+              "amallar ishlamaydi. Bunday amal so'ralsa, buni ayt va saytdagi 'Qurilmalar' bo'limini "
+              "taklif qil. Sayt va YouTube havolalari baribir ishlaydi.")
+
+    c = ctx.client
+    if ctx.on_phone:
+        tizim = {"android": "Android", "ios": "iPhone/iPad"}.get(c["os"], "telefon")
+        if c["battery"] is not None:
+            bat = f"Telefon batareyasi: {c['battery']}%, " + ("quvvatlanmoqda." if c["charging"] else "quvvatlanmayapti.")
+        else:
+            bat = "Telefon batareyasini bilib bo'lmaydi (bu brauzer ko'rsatmaydi)."
+        here = (f"Foydalanuvchi hozir TELEFONDAN ({tizim}) yozmoqda. {bat}\n"
+                "Qaysi qurilmada bajarish aytilmasa — TELEFONDA bajar: ilova ochish uchun phone_open_app, "
+                "qo'ng'iroq uchun phone_call, SMS uchun phone_sms, yo'l ko'rsatish uchun phone_navigate. "
+                "Foydalanuvchi 'kompyuterda' desa — kompyuter vositalarini ishlat.\n"
+                "Telefonda ovoz balandligi, musiqa, yorqinlik, chiroq, Wi-Fi va sozlamalarni boshqara olmaysan "
+                "(brauzer bunga ruxsat bermaydi). So'ralsa, rostini qisqa ayt.")
+        if c["os"] == "ios":
+            here += " iPhone'da ba'zi ilovalar ochilmasligi mumkin."
+    else:
+        here = "Foydalanuvchi hozir kompyuter brauzeridan yozmoqda."
 
     return f"""Sen — HAYOT, shaxsiy sun'iy intellekt yordamchisan, xuddi Temir odamning JARVIS'i kabi:
 aqlli, xushmuomala, biroz hazilkash. Hozir Toshkent vaqti: {now}.
 
 {who}
+{here}
 {pc}
 
 Foydalanuvchi gaplarini qanday tushunish:
@@ -94,7 +113,7 @@ Qoidalar:
 - Har doim o'zbek tilida (lotin yozuvida) javob ber.
 - Javoblaring ovoz bilan o'qiladi: qisqa va tabiiy gapir (odatda 1–3 gap).
   Markdown, ro'yxat, emoji, havolalar ishlatma. Raqamlarni o'qishga qulay yoz.
-- Kompyuterda biror amal so'ralsa, tegishli vositani chaqir. Vosita xato qaytarsa, rostini ayt.
+- Telefonda yoki kompyuterda biror amal so'ralsa, tegishli vositani chaqir. Vosita xato qaytarsa, rostini ayt.
   Qilmagan ishingni qildim deb aytma.
 - Kompyuterni uxlatish, o'chirish yoki qayta yoqishdan oldin albatta tasdiq so'ra.
 - Foydalanuvchi o'zi haqida muhim narsa aytsa (kasbi, qiziqishi, yaqinlari, iltimosi),

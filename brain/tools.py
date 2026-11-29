@@ -19,14 +19,39 @@ from django.utils import timezone
 from .models import PERMISSION_LABEL, TOOL_PERMISSION, Command, Device, Fact, Person, Reminder
 
 
+def parse_client(raw):
+    """Brauzer yuborgan qurilma ma'lumoti: turi, tizimi, batareyasi. Ishonchsiz — tozalaymiz."""
+    info = {"type": "desktop", "os": "other", "battery": None, "charging": None}
+    try:
+        data = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        data = {}
+    if not isinstance(data, dict):
+        return info
+    if data.get("type") in ("phone", "tablet", "desktop"):
+        info["type"] = data["type"]
+    if data.get("os") in ("android", "ios", "windows", "mac", "linux", "other"):
+        info["os"] = data["os"]
+    bat = data.get("battery")
+    if isinstance(bat, (int, float)) and 0 <= bat <= 100:
+        info["battery"] = int(bat)
+        info["charging"] = bool(data.get("charging"))
+    return info
+
+
 class Ctx:
     """Vositalarga joriy so'rov, akkaunt va odamni yetkazadi."""
 
     def __init__(self, request):
         self.request = request
         self.user = request.user
-        self.links = []      # brauzerda ochiladigan havolalar: [{"title", "url"}]
+        self.links = []      # brauzerda ochiladigan havolalar: [{"title", "url", "app"}]
         self._device = None
+        self.client = parse_client(request.GET.get("qurilma") if request.method == "GET" else None)
+
+    @property
+    def on_phone(self):
+        return self.client["type"] in ("phone", "tablet")
 
     @property
     def person(self):
@@ -62,11 +87,11 @@ def run_remote(ctx, tool, args):
     device = ctx.device
     if not device:
         return ("Foydalanuvchining kompyuteri ulanmagan: Hayot yordamchi dasturi (agent.py) "
-                "ishlamayapti. Unga saytdagi 'Kompyuterni ulash' sahifasini ko'rsat.")
+                "ishlamayapti. Unga saytdagi 'Qurilmalar' sahifasini ko'rsat.")
     if not device.allows(tool):
         label = PERMISSION_LABEL.get(TOOL_PERMISSION.get(tool), tool)
         return (f"Foydalanuvchi bu kompyuterda '{label}' ruxsatini o'chirib qo'ygan, shuning uchun "
-                f"bajarmadim. Uni saytdagi 'Kompyuterni ulash' sahifasida yoqishi mumkin.")
+                f"bajarmadim. Uni saytdagi 'Qurilmalar' sahifasida yoqishi mumkin.")
     cmd = Command.objects.create(device=device, tool=tool, args=args)
     deadline = time.time() + REMOTE_TIMEOUT
     while time.time() < deadline:
@@ -82,9 +107,78 @@ def run_remote(ctx, tool, args):
 
 
 # ======================= 2. HAVOLALAR (foydalanuvchi brauzerida) =======================
-def _link(ctx, title, url):
-    ctx.links.append({"title": title, "url": url})
+def _link(ctx, title, url, app=False):
+    ctx.links.append({"title": title, "url": url, "app": app})
+    if app:
+        return (f"'{title}' telefonda ochilmoqda. Agar o'zi ochilmasa, ekrandagi tugmani bosish kerak "
+                f"bo'ladi — buni qisqa ayt.")
     return f"Havola foydalanuvchi ekranida ochildi: {title}."
+
+
+# ======================= 2b. TELEFONDA (brauzer orqali, alohida dastur kerak emas) =======================
+# Android'da Chrome "intent:" havolasi ilovani o'zi ochadi (ilova bo'lmasa — Play Market).
+# iPhone'da ilovaning o'z sxemasi, boshqa joyda sayt versiyasi ochiladi.
+PHONE_APPS = {
+    # kalit: (nomi, sxema, android paketi, intent ichidagi manzil, sayt versiyasi)
+    "telegram": ("Telegram", "tg", "org.telegram.messenger", "", "https://web.telegram.org"),
+    "whatsapp": ("WhatsApp", "whatsapp", "com.whatsapp", "send", "https://web.whatsapp.com"),
+    "instagram": ("Instagram", "instagram", "com.instagram.android", "app", "https://www.instagram.com"),
+    "youtube": ("YouTube", "https", "com.google.android.youtube", "www.youtube.com", "https://www.youtube.com"),
+    "spotify": ("Spotify", "spotify", "com.spotify.music", "home", "https://open.spotify.com"),
+    "facebook": ("Facebook", "fb", "com.facebook.katana", "feed", "https://www.facebook.com"),
+    "tiktok": ("TikTok", "https", "com.zhiliaoapp.musically", "www.tiktok.com", "https://www.tiktok.com"),
+    "gmail": ("Gmail", "googlegmail", "com.google.android.gm", "", "https://mail.google.com"),
+    "google_maps": ("Google Xaritalar", "https", "com.google.android.apps.maps", "maps.google.com",
+                    "https://maps.google.com"),
+    "yandex_maps": ("Yandex Xaritalar", "yandexmaps", "ru.yandex.yandexmaps", "maps.yandex.ru",
+                    "https://yandex.uz/maps"),
+    "yandex_go": ("Yandex Go", "yandextaxi", "ru.yandex.taxi", "route", "https://go.yandex"),
+}
+
+
+def _app_url(ctx, key):
+    name, scheme, package, path, web = PHONE_APPS[key]
+    if ctx.client["os"] == "android":
+        # Fallback sayt qo'ymaymiz: aks holda ilova yo'q bo'lsa Hayot sahifasi o'sha saytga
+        # almashib ketadi. Ilova o'rnatilmagan bo'lsa, Android Play Market'ni o'zi ochadi.
+        return f"intent://{path}#Intent;scheme={scheme};package={package};end"
+    if ctx.client["os"] == "ios" and scheme != "https":
+        return f"{scheme}://{path}"
+    return web
+
+
+def _clean_number(number):
+    num = "".join(ch for ch in str(number) if ch.isdigit() or ch == "+")
+    if num and not num.startswith("+") and len(num) == 9:   # 90 123 45 67 -> +998901234567
+        num = "+998" + num
+    return num
+
+
+def phone_open_app(ctx, app):
+    if app not in PHONE_APPS:
+        return f"'{app}' ilovasini ochishni bilmayman. Bilganlarim: {', '.join(v[0] for v in PHONE_APPS.values())}."
+    return _link(ctx, PHONE_APPS[app][0], _app_url(ctx, app), app=True)
+
+
+def phone_call(ctx, number):
+    num = _clean_number(number)
+    if len(num) < 3:
+        return "Telefon raqami noto'g'ri. Raqamni qayta so'ra."
+    return _link(ctx, f"Qo'ng'iroq: {num}", f"tel:{num}", app=True)
+
+
+def phone_sms(ctx, number, text=""):
+    num = _clean_number(number)
+    if len(num) < 3:
+        return "Telefon raqami noto'g'ri. Raqamni qayta so'ra."
+    sep = "&" if ctx.client["os"] == "ios" else "?"
+    url = f"sms:{num}" + (f"{sep}body={urllib.parse.quote(text)}" if text else "")
+    return _link(ctx, f"SMS: {num}", url, app=True)
+
+
+def phone_navigate(ctx, destination):
+    url = "https://www.google.com/maps/dir/?api=1&destination=" + urllib.parse.quote(destination)
+    return _link(ctx, f"Yo'nalish: {destination}", url, app=True)
 
 
 def open_website(ctx, url):
@@ -211,6 +305,8 @@ def get_currency(ctx, codes=None):
 # ======================= AI uchun ro'yxat =======================
 LOCAL_FUNCS = {
     "open_website": open_website, "youtube_search": youtube_search, "google_search": google_search,
+    "phone_open_app": phone_open_app, "phone_call": phone_call, "phone_sms": phone_sms,
+    "phone_navigate": phone_navigate,
     "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
@@ -265,7 +361,7 @@ def build_tools(ctx):
         _tool("brightness", "Kompyuter ekrani yorug'ligini o'rnatadi (0-100).",
               {"level": {"type": "integer"}}, ["level"]),
         _tool("screenshot", "Kompyuter ekranining rasmini oladi va o'sha kompyuterda saqlaydi."),
-        _tool("battery", "Kompyuter batareyasi holatini aytadi."),
+        _tool("battery", "KOMPYUTER batareyasi holatini aytadi (telefon batareyasi tizim ko'rsatmasida berilgan)."),
         _tool("power_action",
               "Kompyuterni qulflash, uxlatish, o'chirish, qayta yoqish yoki o'chirishni bekor qilish. "
               "sleep, shutdown, restart uchun AVVAL foydalanuvchidan so'rab, u aniq 'ha' deganidan keyingina chaqir.",
@@ -287,4 +383,21 @@ def build_tools(ctx):
               {"city": _str}),
         _tool("get_currency", "O'zbekiston Markaziy banki valyuta kursi.",
               {"codes": {"type": "array", "items": _str, "description": "Masalan ['USD','EUR']"}}),
+    ] + (phone_tools() if ctx.on_phone else [])
+
+
+def phone_tools():
+    """Foydalanuvchi telefondan yozayotganda qo'shiladigan vositalar."""
+    return [
+        _tool("phone_open_app", "Foydalanuvchi TELEFONIDAGI ilovani ochadi.",
+              {"app": {"type": "string", "enum": list(PHONE_APPS),
+                       "description": "; ".join(f"{k} = {v[0]}" for k, v in PHONE_APPS.items())}}, ["app"]),
+        _tool("phone_call", "Telefondan raqamga qo'ng'iroq qilishni tayyorlaydi (foydalanuvchi "
+              "qo'ng'iroq tugmasini o'zi bosadi). Raqamni faqat foydalanuvchi aytsa ishlat, o'ylab topma.",
+              {"number": {"type": "string", "description": "Masalan +998901234567"}}, ["number"]),
+        _tool("phone_sms", "Telefonda SMS oynasini raqam va matn bilan ochadi (yuborishni foydalanuvchi o'zi bosadi).",
+              {"number": _str, "text": _str}, ["number"]),
+        _tool("phone_navigate", "Telefonda xaritani ochib, ko'rsatilgan joyga yo'nalish chizadi.",
+              {"destination": {"type": "string", "description": "Manzil yoki joy nomi, masalan 'Chorsu bozori, Toshkent'"}},
+              ["destination"]),
     ]
