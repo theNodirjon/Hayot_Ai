@@ -33,7 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 # Sayt bu qatorni yuklab berishda o'z manziliga almashtiradi (build_agent.py ham).
-DEFAULT_SERVER = "http://127.0.0.1:8000"
+DEFAULT_SERVER = "https://hayot-ai.uz"
 
 IS_WINDOWS = platform.system() == "Windows"
 FROZEN = getattr(sys, "frozen", False)          # PyInstaller bilan .exe qilinganmi
@@ -695,6 +695,12 @@ def main():
         if cfg.get("server") and cfg["server"] != new_server:
             cfg.pop("token", None)      # boshqa serverning kaliti bu yerda ishlamaydi
         cfg["server"] = new_server
+    elif "127.0.0.1" in cfg.get("server", "") or "localhost" in cfg.get("server", "") \
+            or "duckdns.org" in cfg.get("server", ""):
+        # Eski sinov manzili saqlangan bo'lsa, asosiy serverga o'tamiz (qayta ruxsat so'raladi)
+        log.info("Eski manzil %s o'rniga %s ishlatiladi.", cfg["server"], DEFAULT_SERVER)
+        cfg.pop("token", None)
+        cfg["server"] = DEFAULT_SERVER
     cfg.setdefault("server", DEFAULT_SERVER)
     if a.token:
         cfg["token"] = a.token.strip()

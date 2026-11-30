@@ -3,9 +3,9 @@ build_agent.py — boshqalar uchun tayyor HayotAgent.exe yasaydi (Python o'rnati
 
 Windows kompyuterda, loyiha papkasida bir marta ishga tushiring:
     pip install pyinstaller pillow
-    python build_agent.py https://hayot.sizning-domen.uz
+    python build_agent.py            (standart: https://hayot-ai.uz)
 
-Natija: downloads/HayotAgent.exe. Sayt "Kompyuterni ulash" sahifasida shu faylni beradi.
+Natija: downloads/HayotAgent.exe. Sayt "Qurilmalar" sahifasida shu faylni beradi.
 Server manzili o'zgarsa, exe ni qayta yasang.
 """
 
@@ -19,10 +19,11 @@ ROOT = Path(__file__).resolve().parent
 
 
 def main():
-    if len(sys.argv) != 2 or not sys.argv[1].startswith(("http://", "https://")):
-        print("Ishlatish: python build_agent.py https://hayot.sizning-domen.uz")
+    server = sys.argv[1] if len(sys.argv) > 1 else "https://hayot-ai.uz"
+    if not server.startswith(("http://", "https://")):
+        print("Ishlatish: python build_agent.py [https://hayot-ai.uz]")
         return 1
-    server = sys.argv[1].strip().rstrip("/")
+    server = server.strip().rstrip("/")
 
     try:
         import PyInstaller  # noqa: F401
