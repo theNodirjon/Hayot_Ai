@@ -18,7 +18,7 @@ urlpatterns = [
     path("phrases/", views.phrases, name="phrases"),
     path("reset/", views.reset, name="reset"),
 
-    # Kompyuterni ulash
+    # Qurilmalar
     path("devices/", views.devices, name="devices"),
     path("devices/add/", views.device_add, name="device_add"),
     path("devices/<int:pk>/delete/", views.device_delete, name="device_delete"),
@@ -26,6 +26,10 @@ urlpatterns = [
     path("duck/", views.duck, name="duck"),
     path("devices/download/", views.agent_download, name="agent_download"),
     path("ulash/<str:code>/", views.pair_approve, name="pair_approve"),
+
+    # Logotip va ikonkalar
+    path("manifest.webmanifest", views.manifest, name="manifest"),
+    *[path(n, views.icon, {"name": n}) for n in views.ICON_FILES],
 
     # agent.py uchun
     path("agent/poll/", views.agent_poll, name="agent_poll"),

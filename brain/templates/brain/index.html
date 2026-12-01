@@ -4,7 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#04070f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hayot">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>HAYOT</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" href="/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
     <style>
@@ -63,7 +70,11 @@
             color: var(--cyan);
             text-shadow: 0 0 14px var(--cyan-dim);
             font-size: 1.15rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }
+        .logo img { filter: drop-shadow(0 0 8px rgba(0, 210, 255, 0.45)); }
 
         .header-right {
             display: flex;
@@ -604,7 +615,7 @@
 </head>
 <body data-state="idle">
     <header>
-        <div class="logo">HAYOT</div>
+        <div class="logo"><img src="/mark.svg" alt="" width="26" height="29">HAYOT</div>
         <div class="header-right">
             <span id="clock">--:--</span>
             <a class="hbtn pc-chip" id="pc-chip" href="/devices/" title="Qurilmalar" aria-label="Qurilmalar">

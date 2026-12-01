@@ -416,3 +416,46 @@ def agent_pair_check(request):
     pair.delete()   # kalit faqat bir marta beriladi
     return JsonResponse({"status": "approved", "token": token,
                          "user": owner.first_name or owner.username})
+
+
+# ---------- Logotip va ikonkalar (brauzer tabi, telefon bosh ekrani) ----------
+ICONS_DIR = settings.BASE_DIR / "brain" / "icons"
+ICON_FILES = {
+    "favicon.ico": "image/x-icon",
+    "logo.svg": "image/svg+xml",
+    "mark.svg": "image/svg+xml",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "icon-maskable-512.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+}
+
+
+def icon(request, name):
+    if name not in ICON_FILES:
+        return HttpResponse(status=404)
+    resp = FileResponse(open(ICONS_DIR / name, "rb"), content_type=ICON_FILES[name])
+    resp["Cache-Control"] = "public, max-age=604800"
+    return resp
+
+
+def manifest(request):
+    """Telefonda "Bosh ekranga qo'shish" qilinganda Hayot ilova kabi ochiladi."""
+    data = {
+        "name": "Hayot — ovozli yordamchi",
+        "short_name": "Hayot",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#04070f",
+        "theme_color": "#04070f",
+        "lang": "uz",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    resp = JsonResponse(data, json_dumps_params={"ensure_ascii": False})
+    resp["Content-Type"] = "application/manifest+json"
+    return resp

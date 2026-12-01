@@ -3,7 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#04070f">
     <title>{% block title %}HAYOT{% endblock %}</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32">
+    <link rel="icon" href="/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
     <style>
@@ -43,7 +48,11 @@
             font-size: 1.6rem;
             text-decoration: none;
             margin-bottom: 28px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
         }
+        .logo img { filter: drop-shadow(0 0 10px rgba(0, 210, 255, 0.45)); }
         .card {
             width: 100%;
             max-width: {% block width %}400px{% endblock %};
@@ -120,7 +129,7 @@
     </style>
 </head>
 <body>
-    <a class="logo" href="/">HAYOT</a>
+    <a class="logo" href="/"><img src="/mark.svg" alt="" width="34" height="38">HAYOT</a>
     <div class="card">
         {% block content %}{% endblock %}
     </div>

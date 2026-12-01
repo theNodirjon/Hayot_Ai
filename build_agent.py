@@ -45,6 +45,7 @@ def main():
 
     cmd = [sys.executable, "-m", "PyInstaller", "--onefile", "--noconsole", "--clean",
            "--name", "HayotAgent",
+           "--icon", str(ROOT / "brain" / "icons" / "HayotAgent.ico"),
            "--distpath", str(ROOT / "downloads"),
            "--workpath", str(build / "work"),
            "--specpath", str(build)]
