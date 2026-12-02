@@ -164,6 +164,61 @@
         .me-item:hover { background: var(--soft); }
         .me-item.danger svg { color: var(--red, #ff6b7a); }
         .logout-form { margin: 0; }
+        .hleft { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .hist-btn { width: 40px; height: 40px; padding: 0; justify-content: center; flex: none; color: var(--cyan); }
+        /* ---------- Suhbatlar tarixi paneli ---------- */
+        .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(2, 8, 16, 0.55); backdrop-filter: blur(2px); animation: fade .2s; }
+        .scrim[hidden] { display: none; }
+        @keyframes fade { from { opacity: 0; } }
+        .drawer {
+            position: fixed; top: 0; bottom: 0; left: 0; z-index: 70;
+            width: min(340px, 88vw); display: flex; flex-direction: column;
+            padding: max(14px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+            background: var(--menu-bg); border-right: 1px solid var(--line);
+            box-shadow: 8px 0 40px var(--shadow);
+            transform: translateX(-102%); visibility: hidden;
+            transition: transform .25s ease, visibility 0s .25s;
+        }
+        .drawer.open { transform: none; visibility: visible; transition: transform .25s ease; }
+        .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 12px; }
+        .drawer-title { font-family: 'Orbitron', sans-serif; letter-spacing: 3px; color: var(--cyan); font-size: 0.95rem; }
+        .x-btn { width: 36px; height: 36px; padding: 0; justify-content: center; }
+        .new-chat-btn {
+            display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 14px;
+            border: 1px solid var(--line); border-radius: 12px; background: var(--soft);
+            color: var(--text); font: inherit; font-weight: 500; cursor: pointer; transition: border-color .2s;
+        }
+        .new-chat-btn svg { color: var(--cyan); }
+        .new-chat-btn:hover { border-color: var(--cyan); }
+        .chat-search {
+            display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; padding: 0 12px; height: 42px;
+            border: 1px solid var(--line); border-radius: 12px; background: var(--input-bg); color: var(--muted);
+        }
+        .chat-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; }
+        .chat-search:focus-within { border-color: var(--cyan); }
+        .chat-list { flex: 1; overflow-y: auto; margin: 4px -4px 0; padding: 0 4px; overscroll-behavior: contain; }
+        .chat-group { color: var(--muted); font-size: 0.72rem; letter-spacing: 1px; text-transform: uppercase; margin: 14px 8px 6px; }
+        .chat-item { position: relative; display: flex; align-items: center; border-radius: 10px; }
+        .chat-item:hover, .chat-item.active { background: var(--soft); }
+        .chat-item.active { box-shadow: inset 0 0 0 1px var(--line); }
+        .chat-open {
+            flex: 1; min-width: 0; min-height: 44px; padding: 0 8px 0 12px; border: 0; background: none;
+            color: var(--text); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .chat-del {
+            flex: none; width: 40px; height: 40px; display: grid; place-items: center;
+            border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
+        }
+        .chat-del:hover { color: var(--red); }
+        @media (hover: hover) {
+            .chat-del { opacity: 0; }
+            .chat-item:hover .chat-del, .chat-del:focus-visible { opacity: 1; }
+        }
+        .chat-empty { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 28px 12px; line-height: 1.5; }
+        .drawer-foot { padding-top: 8px; border-top: 1px solid var(--line); margin-top: 8px; }
+        .clear-btn { width: 100%; min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; }
+        .clear-btn:hover { color: var(--red); background: var(--soft); }
         .theme-box { padding: 6px 8px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
         .theme-title { color: var(--muted); font-size: 0.75rem; letter-spacing: 1px; text-transform: uppercase; margin: 2px 0 8px; }
         .theme-seg {
@@ -653,7 +708,12 @@
 </head>
 <body data-state="idle">
     <header>
+        <div class="hleft">
+        <button class="hbtn hist-btn" id="hist-btn" type="button" aria-label="Suhbatlar tarixi" title="Suhbatlar tarixi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
         <div class="logo"><img class="mark-dark" src="/mark.svg" alt="" width="26" height="29"><img class="mark-light" src="/mark-light.svg" alt="" width="26" height="29">HAYOT</div>
+        </div>
         <div class="header-right">
             <span id="clock">--:--</span>
             <a class="hbtn pc-chip" id="pc-chip" href="/devices/" title="Qurilmalar" aria-label="Qurilmalar">
@@ -697,6 +757,10 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M17 7l3 3-3 3M20 10h-5"/></svg>
                         Boshqa odam gapiradi
                     </button>
+                    <button class="me-item" id="menu-history" type="button" role="menuitem">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2"/></svg>
+                        Suhbatlar tarixi
+                    </button>
                     <a class="me-item" href="/devices/" role="menuitem">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="16.5" y="8" width="5.5" height="11" rx="1.3"/></svg>
                         Qurilmalar
@@ -712,6 +776,28 @@
             </div>
         </div>
     </header>
+
+    <div class="scrim" id="scrim" hidden></div>
+    <aside class="drawer" id="drawer" aria-label="Suhbatlar tarixi" aria-hidden="true">
+        <div class="drawer-head">
+            <span class="drawer-title">Suhbatlar</span>
+            <button class="hbtn x-btn" id="drawer-close" type="button" aria-label="Yopish">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+        <button class="new-chat-btn" id="drawer-new" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            Yangi suhbat
+        </button>
+        <div class="chat-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+            <input id="chat-q" type="search" placeholder="Suhbatlardan qidirish" autocomplete="off">
+        </div>
+        <div class="chat-list" id="chat-list"></div>
+        <div class="drawer-foot">
+            <button class="clear-btn" id="chats-clear" type="button">Hammasini o'chirish</button>
+        </div>
+    </aside>
 
     <main>
         <section class="core-side">
@@ -890,6 +976,102 @@
                 ? `Yangi suhbat, ${userName}. Sizni eshitaman.`
                 : GREETING);
         }
+
+        // ---------- Suhbatlar tarixi ----------
+        const drawer = $('drawer'), scrim = $('scrim'), chatList = $('chat-list'), chatQ = $('chat-q');
+        let chatItems = [], currentChat = null, drawerOpen = false;
+        const csrf = () => { const t = document.querySelector('[name=csrfmiddlewaretoken]'); return t ? t.value : ''; };
+        const post = (url) => fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf() } });
+
+        function toggleDrawer(open) {
+            drawerOpen = open;
+            drawer.classList.toggle('open', open);
+            drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+            scrim.hidden = !open;
+            if (open) { toggleMenu(false); loadChats(); }
+        }
+        function dayGroup(iso) {
+            const d = new Date(iso), now = new Date();
+            const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+            const diff = Math.round((start(now) - start(d)) / 86400000);
+            if (diff <= 0) return "Bugun";
+            if (diff === 1) return "Kecha";
+            if (diff < 8) return "Oxirgi 7 kun";
+            return "Oldinroq";
+        }
+        function renderChats() {
+            const q = chatQ.value.trim().toLowerCase();
+            const items = chatItems.filter(c => !q || c.title.toLowerCase().includes(q));
+            chatList.innerHTML = "";
+            $('chats-clear').hidden = !chatItems.length;
+            if (!items.length) {
+                const e = document.createElement('div');
+                e.className = 'chat-empty';
+                e.textContent = q ? "Hech narsa topilmadi." : "Hali saqlangan suhbat yo'q. Birinchi savolingizdan keyin shu yerda paydo bo'ladi.";
+                chatList.append(e);
+                return;
+            }
+            let last = "";
+            for (const c of items) {
+                const g = dayGroup(c.updated);
+                if (g !== last) {
+                    const h = document.createElement('div');
+                    h.className = 'chat-group'; h.textContent = g; chatList.append(h); last = g;
+                }
+                const row = document.createElement('div');
+                row.className = 'chat-item' + (c.id === currentChat ? ' active' : '');
+                const open = document.createElement('button');
+                open.type = 'button'; open.className = 'chat-open'; open.textContent = c.title; open.title = c.title;
+                open.onclick = () => openChat(c.id);
+                const del = document.createElement('button');
+                del.type = 'button'; del.className = 'chat-del'; del.setAttribute('aria-label', "O'chirish");
+                del.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+                del.onclick = () => deleteChat(c);
+                row.append(open, del);
+                chatList.append(row);
+            }
+        }
+        async function loadChats() {
+            try {
+                const data = await getJSON('/chats/');
+                chatItems = data.items || [];
+                currentChat = data.current || null;
+            } catch (e) { chatItems = []; }
+            renderChats();
+        }
+        async function openChat(id) {
+            stopAudio();
+            try {
+                const data = await getJSON(`/chats/${id}/`);
+                logEl.innerHTML = "";
+                for (const m of data.messages) addMsg(m.role === 'user' ? 'user' : 'hayot', m.text);
+                currentChat = id;
+                goRest();
+            } catch (e) {
+                addMsg('system', "Suhbatni ochib bo'lmadi.");
+            }
+            toggleDrawer(false);
+        }
+        async function deleteChat(c) {
+            if (!confirm(`"${c.title}" suhbati o'chirilsinmi?`)) return;
+            try { await post(`/chats/${c.id}/delete/`); } catch (e) {}
+            if (c.id === currentChat) { currentChat = null; await newChat(); }
+            await loadChats();
+        }
+        $('hist-btn').onclick = () => toggleDrawer(!drawerOpen);
+        $('menu-history').onclick = () => toggleDrawer(true);
+        $('drawer-close').onclick = () => toggleDrawer(false);
+        scrim.onclick = () => toggleDrawer(false);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawerOpen) toggleDrawer(false); });
+        chatQ.oninput = renderChats;
+        $('drawer-new').onclick = () => { stopAudio(); newChat(); goRest(); toggleDrawer(false); };
+        $('chats-clear').onclick = async () => {
+            if (!confirm("Barcha saqlangan suhbatlar o'chirilsinmi? Buni qaytarib bo'lmaydi.")) return;
+            try { await post('/chats/clear/'); } catch (e) {}
+            currentChat = null; chatItems = [];
+            await newChat();
+            renderChats();
+        };
 
         $('new-chat').onclick = () => {
             stopAudio();

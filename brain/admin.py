@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Command, Device, Fact, PairRequest, Person, Reminder
+from .models import Command, Conversation, Device, Fact, PairRequest, Person, Reminder
 
 
 class FactInline(admin.TabularInline):
@@ -37,3 +37,9 @@ class CommandAdmin(admin.ModelAdmin):
 class PairRequestAdmin(admin.ModelAdmin):
     list_display = ("code", "name", "status", "device", "created_at")
     readonly_fields = ("secret",)
+
+
+@admin.register(Conversation)
+class ConversationAdmin(admin.ModelAdmin):
+    list_display = ("title", "owner", "updated_at")
+    list_filter = ("owner",)

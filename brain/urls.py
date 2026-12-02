@@ -18,6 +18,12 @@ urlpatterns = [
     path("phrases/", views.phrases, name="phrases"),
     path("reset/", views.reset, name="reset"),
 
+    # Suhbatlar tarixi
+    path("chats/", views.chats, name="chats"),
+    path("chats/clear/", views.chats_clear, name="chats_clear"),
+    path("chats/<int:pk>/", views.chat_open, name="chat_open"),
+    path("chats/<int:pk>/delete/", views.chat_delete, name="chat_delete"),
+
     # Qurilmalar
     path("devices/", views.devices, name="devices"),
     path("devices/add/", views.device_add, name="device_add"),

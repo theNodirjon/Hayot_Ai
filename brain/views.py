@@ -20,10 +20,12 @@ from django.views.decorators.http import require_POST
 from .assistant import make_audio, make_phrase, run_agent
 import random
 
-from .models import PERMISSIONS, Command, Device, PairRequest, Person, Reminder, clean_permissions
+from .models import PERMISSIONS, Command, Conversation, Device, PairRequest, Person, Reminder, clean_permissions
 from .tools import Ctx
 
 need_login = login_required(login_url="/login/")
+MAX_LIST = 100            # ro'yxatda ko'rsatiladigan suhbatlar soni
+MAX_HISTORY_REPLAY = 20   # eski suhbat ochilganda Hayot eslab qoladigan xabarlar soni
 
 # Hayot tinglash paytida aytadigan qisqa iboralar (har safar tasodifiy bittasi tanlanadi).
 # Matnni o'zgartirsangiz, yangi ovoz fayli o'zi yaratiladi.
@@ -182,7 +184,54 @@ def phrases(request):
 
 @need_login
 def new_chat(request):
-    """Yangi suhbat: eski suhbat unutiladi, odam esa o'zgarmaydi."""
+    """Yangi suhbat: eskisi tarixda qoladi, Hayot esa uni unutadi. Odam o'zgarmaydi."""
+    request.session.pop("history", None)
+    request.session.pop("conv_id", None)
+    return JsonResponse({"ok": True})
+
+
+# ======================= Suhbatlar tarixi =======================
+@need_login
+def chats(request):
+    """Saqlangan suhbatlar ro'yxati (eng yangisi birinchi)."""
+    items = Conversation.objects.filter(owner=request.user)[:MAX_LIST]
+    return JsonResponse({
+        "current": request.session.get("conv_id"),
+        "items": [{"id": c.id, "title": c.title, "updated": timezone.localtime(c.updated_at).isoformat()}
+                  for c in items],
+    })
+
+
+@need_login
+def chat_open(request, pk):
+    """Eski suhbatni ochadi: xabarlar qaytadi va Hayot suhbatni shu joyidan davom ettira oladi."""
+    conv = get_object_or_404(Conversation, pk=pk, owner=request.user)
+    msgs = list(conv.messages.values("role", "text"))
+    hist = [{"role": m["role"], "content": m["text"]} for m in msgs][-MAX_HISTORY_REPLAY:]
+    while hist and hist[0]["role"] != "user":
+        hist.pop(0)
+    request.session["history"] = hist
+    request.session["conv_id"] = conv.id
+    request.session["last_at"] = time.time()
+    return JsonResponse({"id": conv.id, "title": conv.title, "messages": msgs})
+
+
+@need_login
+@require_POST
+def chat_delete(request, pk):
+    conv = get_object_or_404(Conversation, pk=pk, owner=request.user)
+    if request.session.get("conv_id") == conv.id:
+        request.session.pop("conv_id", None)
+        request.session.pop("history", None)
+    conv.delete()
+    return JsonResponse({"ok": True})
+
+
+@need_login
+@require_POST
+def chats_clear(request):
+    Conversation.objects.filter(owner=request.user).delete()
+    request.session.pop("conv_id", None)
     request.session.pop("history", None)
     return JsonResponse({"ok": True})
 
@@ -191,6 +240,7 @@ def new_chat(request):
 def reset(request):
     """Odamni almashtirish (masalan, oila a'zosi): suhbat va joriy odam tozalanadi."""
     request.session.pop("history", None)
+    request.session.pop("conv_id", None)
     request.session.pop("person_id", None)
     return JsonResponse({"ok": True})
 

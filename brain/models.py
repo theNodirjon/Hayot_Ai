@@ -154,3 +154,31 @@ class PairRequest(models.Model):
 
     def __str__(self):
         return f"{self.code} — {self.name} ({self.status})"
+
+
+class Conversation(models.Model):
+    """Saqlangan suhbat. Har safar sahifa ochilganda yangi suhbat boshlanadi, eskilari tarixda qoladi."""
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                              related_name="conversations")
+    title = models.CharField("Sarlavha", max_length=80, default="Yangi suhbat")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.owner}: {self.title}"
+
+
+class Message(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10)  # "user" yoki "assistant"
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.role}: {self.text[:40]}"

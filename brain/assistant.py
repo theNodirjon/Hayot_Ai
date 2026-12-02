@@ -131,6 +131,7 @@ def run_agent(request, savol: str, variantlar=None):
     now = time.time()
     if now - request.session.get("last_at", 0) > NEW_CHAT_AFTER:
         request.session["history"] = []
+        request.session.pop("conv_id", None)
     request.session["last_at"] = now
 
     history = request.session.get("history", [])
@@ -178,7 +179,34 @@ def run_agent(request, savol: str, variantlar=None):
         {"role": "user", "content": savol},
         {"role": "assistant", "content": javob},
     ])[-MAX_HISTORY:]
+    save_exchange(request, savol, javob)
     return javob, ctx.links
+
+
+MAX_SAVED_CHATS = 200  # har bir akkauntda saqlanadigan suhbatlar soni; ortig'i eng eskisidan o'chadi
+
+
+def save_exchange(request, savol: str, javob: str):
+    """Savol-javobni tarixga yozadi. Saqlashda xato bo'lsa ham suhbat to'xtamaydi."""
+    try:
+        from .models import Conversation, Message
+        conv = None
+        cid = request.session.get("conv_id")
+        if cid:
+            conv = Conversation.objects.filter(pk=cid, owner=request.user).first()
+        if conv is None:
+            title = " ".join(savol.split())[:60] or "Yangi suhbat"
+            conv = Conversation.objects.create(owner=request.user, title=title)
+            request.session["conv_id"] = conv.id
+            old = Conversation.objects.filter(owner=request.user).values_list("pk", flat=True)[MAX_SAVED_CHATS:]
+            if old:
+                Conversation.objects.filter(pk__in=list(old)).delete()
+        Message.objects.create(conversation=conv, role="user", text=savol)
+        Message.objects.create(conversation=conv, role="assistant", text=javob)
+        conv.updated_at = timezone.now()
+        conv.save(update_fields=["updated_at"])
+    except Exception as e:
+        print("Suhbatni saqlashda xato:", e)
 
 
 def make_phrase(text: str) -> str:
