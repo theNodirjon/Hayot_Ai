@@ -424,6 +424,8 @@ ICON_FILES = {
     "favicon.ico": "image/x-icon",
     "logo.svg": "image/svg+xml",
     "mark.svg": "image/svg+xml",
+    "logo-light.svg": "image/svg+xml",
+    "mark-light.svg": "image/svg+xml",
     "icon-192.png": "image/png",
     "icon-512.png": "image/png",
     "icon-maskable-512.png": "image/png",
