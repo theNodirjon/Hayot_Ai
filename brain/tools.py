@@ -220,6 +220,13 @@ def remember_fact(ctx, fact):
     return "Eslab qolindi."
 
 
+def list_facts(ctx):
+    if not ctx.person:
+        return "Odam tanishtirilmagan."
+    items = list(ctx.person.facts.values_list("text", flat=True))
+    return "; ".join(items) if items else "Hali hech narsa eslab qolinmagan."
+
+
 def forget_fact(ctx, keyword):
     if not ctx.person:
         return "Odam tanishtirilmagan."
@@ -310,7 +317,7 @@ LOCAL_FUNCS = {
     "open_website": open_website, "youtube_search": youtube_search, "google_search": google_search,
     "phone_open_app": phone_open_app, "phone_call": phone_call, "phone_sms": phone_sms,
     "phone_navigate": phone_navigate,
-    "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact,
+    "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact, "list_facts": list_facts,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
     "get_weather": get_weather, "get_currency": get_currency,
@@ -374,6 +381,7 @@ def build_tools(ctx):
               {"name": _str}, ["name"]),
         _tool("remember_fact", "Odam haqida muhim ma'lumotni doimiy xotiraga yozadi "
               "(yoshi, kasbi, qiziqishlari, iltimoslari va h.k.).", {"fact": _str}, ["fact"]),
+        _tool("list_facts", "Foydalanuvchi haqida eslab qolingan hamma ma'lumotni ko'rsatadi ('meni nima eslaysan?')."),
         _tool("forget_fact", "Xotiradan kalit so'z bo'yicha ma'lumotni o'chiradi.", {"keyword": _str}, ["keyword"]),
         _tool("add_reminder", "Eslatma qo'yadi. Yoki minutes (hozirdan necha daqiqa keyin), "
               "yoki at ('YYYY-MM-DD HH:MM', Toshkent vaqti) ber.",

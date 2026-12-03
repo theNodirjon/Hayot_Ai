@@ -24,6 +24,12 @@ urlpatterns = [
     path("chats/<int:pk>/", views.chat_open, name="chat_open"),
     path("chats/<int:pk>/delete/", views.chat_delete, name="chat_delete"),
 
+    # Xotira
+    path("memory/", views.memory, name="memory"),
+    path("memory/add/", views.memory_add, name="memory_add"),
+    path("memory/<int:pk>/delete/", views.memory_delete, name="memory_delete"),
+    path("memory/person/<int:pk>/delete/", views.memory_person_delete, name="memory_person_delete"),
+
     # Qurilmalar
     path("devices/", views.devices, name="devices"),
     path("devices/add/", views.device_add, name="device_add"),

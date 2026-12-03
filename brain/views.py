@@ -21,7 +21,7 @@ from .assistant import make_audio, make_phrase, run_agent
 from .i18n import ADDRESS, LANGS, PHRASES, REMINDER, get_lang
 import random
 
-from .models import PERMISSIONS, Command, Conversation, Device, PairRequest, Person, Reminder, clean_permissions
+from .models import PERMISSIONS, Command, Conversation, Device, Fact, PairRequest, Person, Reminder, clean_permissions
 from .tools import Ctx
 
 need_login = login_required(login_url="/login/")
@@ -243,6 +243,39 @@ def reset(request):
 
 
 # ======================= Kompyuterni ulash =======================
+# ======================= Xotira =======================
+@need_login
+def memory(request):
+    people = Person.objects.filter(owner=request.user).order_by("name").prefetch_related("facts")
+    return render(request, "brain/memory.html", {"people": people})
+
+
+@need_login
+@require_POST
+def memory_add(request):
+    person = get_object_or_404(Person, pk=request.POST.get("person"), owner=request.user)
+    text = (request.POST.get("text") or "").strip()[:500]
+    if text:
+        Fact.objects.create(person=person, text=text)
+    return redirect("memory")
+
+
+@need_login
+@require_POST
+def memory_delete(request, pk):
+    Fact.objects.filter(pk=pk, person__owner=request.user).delete()
+    return redirect("memory")
+
+
+@need_login
+@require_POST
+def memory_person_delete(request, pk):
+    Person.objects.filter(pk=pk, owner=request.user).delete()
+    if request.session.get("person_id") == pk:
+        request.session.pop("person_id", None)
+    return redirect("memory")
+
+
 @need_login
 def devices(request):
     new_token = request.session.pop("new_device_token", None)
