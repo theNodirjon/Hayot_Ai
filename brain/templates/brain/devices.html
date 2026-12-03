@@ -62,7 +62,7 @@
             <li>Batareyani aytadi (Android)</li>
         </ul>
         <p class="hint">Telefon xavfsizligi uchun ilova odatda bir marta tugma bosganda ochiladi — Hayot suhbatda tugma chiqaradi. Ovoz, musiqa va sozlamalarni brauzer orqali boshqarib bo'lmaydi. iPhone'da ba'zi ilovalar ochilmasligi mumkin.</p>
-        <p class="hint"><strong>Maslahat:</strong> brauzer menyusidan <em>"Bosh ekranga qo'shish"</em> ni tanlang — Hayot ilova kabi o'z belgisi bilan ochiladi.</p>
+        <p class="hint" data-h="dev.tip"><strong>Maslahat:</strong> brauzer menyusidan <em>"Bosh ekranga qo'shish"</em> ni tanlang — Hayot ilova kabi o'z belgisi bilan ochiladi.</p>
     </div>
 
     {% if new_token %}
@@ -71,7 +71,7 @@
             <pre>{{ new_token }}</pre>
             Kompyuteringizda buyruqlar oynasini (cmd) ochib, quyidagini yozing:
             <pre>python agent.py --server {{ server_url }} --token {{ new_token }}</pre>
-            Dastur ishga tushgach, kalit saqlanib qoladi — keyingi safar shunchaki <code>python agent.py</code> yetarli.
+            <span data-h="dev.tokenNote">Dastur ishga tushgach, kalit saqlanib qoladi — keyingi safar shunchaki <code>python agent.py</code> yetarli.</span>
         </div>
     {% endif %}
 
@@ -83,11 +83,11 @@
                 <div>
                     <div class="name"><span class="dot {% if d.online %}on{% endif %}"></span>{{ d.name }}</div>
                     <div class="meta">
-                        {% if d.online %}Hozir ulangan{% elif d.last_seen %}Oxirgi marta: {{ d.last_seen|date:"d.m.Y H:i" }}{% else %}Hali ulanmagan{% endif %}
-                        {% if d.apps %} · {{ d.apps|length }} ta ilova{% endif %}
+                        <span>{% if d.online %}Hozir ulangan{% elif d.last_seen %}Oxirgi marta: {{ d.last_seen|date:"d.m.Y H:i" }}{% else %}Hali ulanmagan{% endif %}</span>
+                        {% if d.apps %}<span>· {{ d.apps|length }} ta ilova</span>{% endif %}
                     </div>
                 </div>
-                <form method="post" action="/devices/{{ d.pk }}/delete/" onsubmit="return confirm('{{ d.name|escapejs }} o\'chirilsinmi? U Hayot\'dan uziladi.');">
+                <form method="post" action="/devices/{{ d.pk }}/delete/" onsubmit="return confirm(HayotLang.t('{name} o\'chirilsinmi? U Hayot\'dan uziladi.', {name: '{{ d.name|escapejs }}'}));">
                     {% csrf_token %}
                     <button class="btn ghost small danger" type="submit">O'chirish</button>
                 </form>
@@ -117,13 +117,12 @@
     </a>
     <ol class="steps">
         {% if has_exe %}
-        <li><strong>HayotAgent.exe</strong> ni yuklab oling va ishga tushiring.
-            <div class="hint">Windows "kompyuteringiz himoyalandi" desa: <em>Batafsil</em> → <em>Baribir ishga tushirish</em>.</div></li>
+        <li data-h="dev.exe"><strong>HayotAgent.exe</strong> ni yuklab oling va ishga tushiring.<div class="hint">Windows "kompyuteringiz himoyalandi" desa: <em>Batafsil</em> → <em>Baribir ishga tushirish</em>.</div></li>
         {% else %}
-        <li>Kompyuterda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> bo'lishi kerak (bir marta o'rnatiladi).</li>
-        <li><strong>HayotAgent.py</strong> ni yuklab oling va ustiga ikki marta bosing.</li>
+        <li data-h="dev.py1">Kompyuterda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> bo'lishi kerak (bir marta o'rnatiladi).</li>
+        <li data-h="dev.py2"><strong>HayotAgent.py</strong> ni yuklab oling va ustiga ikki marta bosing.</li>
         {% endif %}
-        <li>Brauzerda sahifa ochiladi. <strong>Ruxsat berish</strong> ni bosing.</li>
+        <li data-h="dev.allow">Brauzerda sahifa ochiladi. <strong>Ruxsat berish</strong> ni bosing.</li>
         <li>Tamom. Kompyuter yonganda Hayot o'zi ishga tushadi.</li>
     </ol>
 
@@ -138,7 +137,9 @@
     <script>
         if (/Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent)) {
             const el = document.getElementById('phone-here');
-            el.textContent = "Siz hozir telefondasiz — bu telefon Hayot bilan ishlashga tayyor.";
+            const setHere = () => { el.textContent = HayotLang.t("Siz hozir telefondasiz — bu telefon Hayot bilan ishlashga tayyor."); };
+            setHere();
+            document.addEventListener('hayot-lang', setHere);
             el.classList.add('here');
         }
     </script>

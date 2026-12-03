@@ -47,7 +47,7 @@
             <button class="btn" type="submit" name="action" value="allow">Ruxsat berish</button>
         </div>
     </form>
-    <p class="warn">Faqat hozir o'zingiz ishga tushirgan Hayot dasturi bo'lsa ruxsat bering. Kompyuter <strong>{{ user.first_name|default:user.username }}</strong> akkauntiga ulanadi.</p>
+    <p class="warn" data-h="pair.warn" data-v-name="{{ user.first_name|default:user.username }}">Faqat hozir o'zingiz ishga tushirgan Hayot dasturi bo'lsa ruxsat bering. Kompyuter <strong>{{ user.first_name|default:user.username }}</strong> akkauntiga ulanadi.</p>
 
 {% elif state == "approved" %}
     <div class="pc ok">

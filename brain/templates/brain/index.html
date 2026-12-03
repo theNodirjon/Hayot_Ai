@@ -9,6 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>HAYOT AI</title>
 {% include "brain/_theme.html" %}
+{% include "brain/_i18n.html" %}
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="icon" id="fav-svg" href="/logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -164,6 +165,7 @@
         .me-item:hover { background: var(--soft); }
         .me-item.danger svg { color: var(--red, #ff6b7a); }
         .logout-form { margin: 0; }
+        @media (max-width: 560px) { .lang-btn .lang-ico { display: none; } .lang-btn { font-size: 0.78rem; letter-spacing: 0.5px; } }
         .hleft { display: flex; align-items: center; gap: 12px; min-width: 0; }
         .hist-btn { width: 40px; height: 40px; padding: 0; justify-content: center; flex: none; color: var(--cyan); }
         /* ---------- Suhbatlar tarixi paneli ---------- */
@@ -716,6 +718,12 @@
         </div>
         <div class="header-right">
             <span id="clock">--:--</span>
+            <div class="lang-wrap">
+                <button class="hbtn lang-btn" id="lang-btn" type="button" title="Til" aria-label="Til">
+                    <svg class="lang-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>
+                    <span class="lang-code">UZ</span>
+                </button>
+            </div>
             <a class="hbtn pc-chip" id="pc-chip" href="/devices/" title="Qurilmalar" aria-label="Qurilmalar">
                 <svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="16.5" y="8" width="5.5" height="11" rx="1.3"/><path d="M19 16.5h.5"/></svg>
                 <span id="pc-name">Qurilmalar</span>
@@ -903,6 +911,7 @@
 
     <script>
         const $ = (id) => document.getElementById(id);
+        const t = (uz, vars) => HayotLang.t(uz, vars);
         const statusEl = $('status');
         const subEl = $('status-sub');
         const logEl = $('log');
@@ -912,7 +921,9 @@
         const continuousToggle = $('continuous-toggle');
 
         // Tor ekranda qisqaroq yozuv (to'liq matn sig'maydi)
-        if (window.matchMedia('(max-width: 560px)').matches) input.placeholder = "Xabar yozing...";
+        const narrow = window.matchMedia('(max-width: 560px)');
+        const setPlaceholder = () => { input.placeholder = t(narrow.matches ? "Xabar yozing..." : "Buyruq yozing yoki mikrofonni bosing..."); };
+        setPlaceholder();
 
         // Telefonda klaviatura ochilganda oxirgi xabarlar ko'rinib tursin
         input.addEventListener('focus', () => {
@@ -922,9 +933,10 @@
             if (document.activeElement === input) logEl.scrollTop = logEl.scrollHeight;
         });
 
-        const WAKE_RE = /(hayot|xayot|hayat|xayat|хаёт|ҳаёт|хайот)/i;
-        const GREETING = "Salom, hurmatli foydalanuvchi! Men Hayotman — shaxsiy yordamchingiz. " +
-                         "Tanishib olsak bo'ladimi? Ismingizni ayting.";
+        const WAKE_RE = /(hayot|xayot|hayat|xayat|хаёт|ҳаёт|хайот|хаят|хайат|хаэт|гаёт)/i;
+        const GREETING_UZ = "Salom, hurmatli foydalanuvchi! Men Hayotman — shaxsiy yordamchingiz. " +
+                            "Tanishib olsak bo'ladimi? Ismingizni ayting.";
+        const greeting = () => t(GREETING_UZ);
 
         let userName = "";
         let currentAudio = null;
@@ -933,11 +945,11 @@
         let recRunning = false;
         let nextAfterEnd = null;
 
-        const who = () => userName || "hurmatli foydalanuvchi";
+        const who = () => userName || t("hurmatli foydalanuvchi");
 
         // ---------- Soat ----------
         function tick() {
-            $('clock').textContent = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+            $('clock').textContent = new Date().toLocaleTimeString(HayotLang.locale(), { hour: '2-digit', minute: '2-digit' });
         }
         tick();
         setInterval(tick, 10000);
@@ -960,7 +972,7 @@
             if (kind !== 'system') {
                 const w = document.createElement('span');
                 w.className = 'who';
-                w.textContent = kind === 'user' ? (userName || "Siz") : "Hayot";
+                w.textContent = kind === 'user' ? (userName || t("Siz")) : "Hayot";
                 div.append(w);
             }
             div.append(text);
@@ -968,13 +980,17 @@
             logEl.scrollTop = logEl.scrollHeight;
         }
 
+        // Salomlashuv xabari: til almashsa (hali hech narsa yozilmagan bo'lsa), yangi tilda qayta chiqadi
+        let greetFn = null;
+        function greet(fn) { greetFn = fn; addMsg('hayot', fn()); }
+
         // Yangi suhbat: Hayot oldingi gaplarni unutadi, foydalanuvchi esa o'zgarmaydi
         async function newChat() {
             try { await fetch('/new/'); } catch (e) {}
             logEl.innerHTML = "";
-            addMsg('hayot', userName
-                ? `Yangi suhbat, ${userName}. Sizni eshitaman.`
-                : GREETING);
+            greet(() => userName
+                ? t("Yangi suhbat, {name}. Sizni eshitaman.", { name: userName })
+                : greeting());
         }
 
         // ---------- Suhbatlar tarixi ----------
@@ -1043,17 +1059,18 @@
             stopAudio();
             try {
                 const data = await getJSON(`/chats/${id}/`);
+                greetFn = null;
                 logEl.innerHTML = "";
                 for (const m of data.messages) addMsg(m.role === 'user' ? 'user' : 'hayot', m.text);
                 currentChat = id;
                 goRest();
             } catch (e) {
-                addMsg('system', "Suhbatni ochib bo'lmadi.");
+                addMsg('system', t("Suhbatni ochib bo'lmadi."));
             }
             toggleDrawer(false);
         }
         async function deleteChat(c) {
-            if (!confirm(`"${c.title}" suhbati o'chirilsinmi?`)) return;
+            if (!confirm(t("\"{title}\" suhbati o'chirilsinmi?", { title: c.title }))) return;
             try { await post(`/chats/${c.id}/delete/`); } catch (e) {}
             if (c.id === currentChat) { currentChat = null; await newChat(); }
             await loadChats();
@@ -1066,7 +1083,7 @@
         chatQ.oninput = renderChats;
         $('drawer-new').onclick = () => { stopAudio(); newChat(); goRest(); toggleDrawer(false); };
         $('chats-clear').onclick = async () => {
-            if (!confirm("Barcha saqlangan suhbatlar o'chirilsinmi? Buni qaytarib bo'lmaydi.")) return;
+            if (!confirm(t("Barcha saqlangan suhbatlar o'chirilsinmi? Buni qaytarib bo'lmaydi."))) return;
             try { await post('/chats/clear/'); } catch (e) {}
             currentChat = null; chatItems = [];
             await newChat();
@@ -1129,7 +1146,7 @@
             try { await fetch('/reset/'); } catch (e) {}
             setUser("");
             logEl.innerHTML = "";
-            addMsg('hayot', GREETING);
+            greet(greeting);
             goRest();
         };
 
@@ -1320,7 +1337,7 @@
             mode = m;
             parts = [];
             clearTimers();
-            rec.lang = 'uz-UZ';
+            rec.lang = HayotLang.speech();
             rec.continuous = true;
             rec.interimResults = (m === 'command');
             rec.maxAlternatives = 4;
@@ -1518,7 +1535,7 @@
                 a.className = 'link-card' + (l.app ? ' app' : '');
                 a.href = l.url;
                 if (/^https?:/.test(l.url)) { a.target = '_blank'; a.rel = 'noopener'; }
-                a.textContent = (l.app ? '▶ Ochish: ' : '↗ ') + l.title;
+                a.textContent = (l.app ? t('▶ Ochish: ') : '↗ ') + l.title;
                 const wrap = document.createElement('div');
                 wrap.append(a);
                 last.append(wrap);
@@ -1563,17 +1580,19 @@
         }
 
         async function send(text, alts = []) {
+            greetFn = null;
             addMsg('user', text);
             setState('thinking', text);
             const params = new URLSearchParams({ savol: text });
             const uniq = [...new Set(alts)].filter(a => a && a !== text).slice(0, 3);
             if (uniq.length) params.set('variantlar', JSON.stringify(uniq));
             params.set('qurilma', JSON.stringify(CLIENT));
+            params.set('til', HayotLang.get());
             try {
                 const data = await getJSON(`/ask/?${params}`);
                 if ('foydalanuvchi' in data) setUser(data.foydalanuvchi);
                 if (data.xato) {
-                    addMsg('system', data.xato);
+                    addMsg('system', t(data.xato));
                     goRest("Xato yuz berdi");
                     return;
                 }
@@ -1581,7 +1600,7 @@
                 showLinks(data.havolalar);
             } catch (err) {
                 console.error("Fetch xatosi:", err);
-                addMsg('system', "Server bilan aloqa uzildi.");
+                addMsg('system', t("Server bilan aloqa uzildi."));
                 goRest("Server javob bermayapti");
             }
         }
@@ -1590,22 +1609,24 @@
         async function checkReminders() {
             if ((mode !== 'idle' && mode !== 'wake') || currentAudio) return;
             try {
-                const data = await getJSON('/reminders/due/');
+                const data = await getJSON('/reminders/due/?til=' + HayotLang.get());
                 if (!data.items || !data.items.length) return;
                 mode = 'busy';
                 if (recRunning) stopRec(null);
                 beep();
-                addMsg('system', "Eslatma vaqti keldi");
+                addMsg('system', t("Eslatma vaqti keldi"));
                 speak(data.javob, data.audio_url);
             } catch (e) {}
         }
         setInterval(checkReminders, 20000);
 
         // ---------- Joriy odam va kompyuter holati ----------
+        let lastPc = null;
         function setPc(name) {
             pcOnline = !!name;
             $('pc-dot').classList.toggle('off', !name);
-            $('pc-chip').title = name ? ("Ulangan: " + name) : "Qurilmalar";
+            $('pc-chip').title = name ? t("Ulangan: {name}", { name }) : t("Qurilmalar");
+            lastPc = name || null;
             $('pc-name').textContent = name ? name : "Qurilmalar";
         }
 
@@ -1617,22 +1638,40 @@
             } catch (e) {}
         }
 
-        // ---------- Boshlash ----------
-        async function init() {
-            // Tinglash iboralarini oldindan yuklab qo'yamiz (birinchi marta serverda biroz vaqt oladi)
-            getJSON('/phrases/').then(data => {
+        // ---------- Til ----------
+        function loadPhrases() {
+            phrases = {};
+            getJSON('/phrases/?til=' + HayotLang.get()).then(data => {
                 phrases = data;
                 Object.values(data).flat().forEach(u => { const a = new Audio(u); a.preload = 'auto'; });
             }).catch(() => {});
+        }
+        function onLangChange() {
+            setPlaceholder();
+            loadPhrases();
+            if (greetFn && logEl.children.length === 1) { logEl.innerHTML = ""; addMsg('hayot', greetFn()); }
+            $('pc-chip').title = lastPc ? t("Ulangan: {name}", { name: lastPc }) : t("Qurilmalar");
+            if (typeof showTheme === 'function') showTheme();
+            if (drawerOpen) renderChats();
+            // Tinglash tili (rec.lang) keyingi tinglash boshlanganda yangi tilga o'tadi
+        }
+
+        // ---------- Boshlash ----------
+        async function init() {
+            // Tinglash iboralarini oldindan yuklab qo'yamiz (birinchi marta serverda biroz vaqt oladi)
+            loadPhrases();
+            HayotLang.mount($('lang-btn'));
+            narrow.addEventListener && narrow.addEventListener('change', setPlaceholder);
+            document.addEventListener('hayot-lang', onLangChange);
 
             await refreshMe(true);
             setInterval(refreshMe, 30000);   // kompyuter ulangan-ulanmaganini yangilab turadi
 
             // Sahifa har ochilganda yangi suhbat boshlanadi
             try { await fetch('/new/'); } catch (e) {}
-            addMsg('hayot', userName
-                ? `Xush kelibsiz, ${userName}! Sizga qanday yordam bera olaman?`
-                : GREETING);
+            greet(() => userName
+                ? t("Xush kelibsiz, {name}! Sizga qanday yordam bera olaman?", { name: userName })
+                : greeting());
 
             continuousToggle.checked = loadPref('hayot_continuous');
             if (!rec) {

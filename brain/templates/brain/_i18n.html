@@ -1,0 +1,472 @@
+    {# Tillar: o'zbek / rus / ingliz. Matnlar o'zbekcha yoziladi, qolgan tillarga shu yerdagi lug'at orqali o'giriladi. #}
+    <script>
+        (function () {
+            var KEY = 'hayot-lang', COOKIE = 'hayot_lang';
+            var LANGS = {
+                uz: { name: "O'zbekcha", code: 'UZ', speech: 'uz-UZ', locale: 'uz-UZ' },
+                ru: { name: 'Русский',   code: 'RU', speech: 'ru-RU', locale: 'ru-RU' },
+                en: { name: 'English',   code: 'EN', speech: 'en-US', locale: 'en-GB' }
+            };
+
+            // [o'zbekcha, ruscha, inglizcha]. {name} kabi bo'laklar o'zgaruvchan qiymat uchun.
+            var DICT = [
+                // ---- Asosiy sahifa ----
+                ["Qurilmalar", "Устройства", "Devices"],
+                ["Qurilmalar sahifasi", "Страница устройств", "Devices page"],
+                ["Mehmon", "Гость", "Guest"],
+                ["Siz", "Вы", "You"],
+                ["Menyu", "Меню", "Menu"],
+                ["Ko'rinish", "Вид", "Appearance"],
+                ["Ko'rinish rejimi", "Режим отображения", "Appearance mode"],
+                ["Kun", "День", "Day"],
+                ["Tun", "Ночь", "Night"],
+                ["Qurilma", "Устройство", "Device"],
+                ["Qurilma rejimi", "Режим устройства", "Device mode"],
+                ["Qurilma rejimi (hozir kun)", "Режим устройства (сейчас день)", "Device mode (now day)"],
+                ["Qurilma rejimi (hozir tun)", "Режим устройства (сейчас ночь)", "Device mode (now night)"],
+                ["Qurilma rejimini aniqlab bo'lmadi — tun rejimi ishlatiladi", "Не удалось определить режим устройства — используется ночной", "Couldn't detect the device mode — night mode is used"],
+                ["Qurilmangiz rejimini aniqlab bo'lmadi — vaqtincha tun rejimi qo'yildi. Kun yoki Tun ni o'zingiz tanlang.", "Не удалось определить режим вашего устройства — временно включён ночной режим. Выберите «День» или «Ночь» сами.", "Couldn't detect your device mode — night mode is on for now. Choose Day or Night yourself."],
+                ["Boshqa odam gapiradi", "Говорит другой человек", "Someone else is speaking"],
+                ["Suhbatlar tarixi", "История чатов", "Chat history"],
+                ["Akkauntdan chiqish", "Выйти из аккаунта", "Log out"],
+                ["Til", "Язык", "Language"],
+                ["Suhbatlar", "Чаты", "Chats"],
+                ["Yangi suhbat", "Новый чат", "New chat"],
+                ["+ yangi suhbat", "+ новый чат", "+ new chat"],
+                ["Hammasini o'chirish", "Удалить всё", "Delete all"],
+                ["O'chirish", "Удалить", "Delete"],
+                ["Yopish", "Закрыть", "Close"],
+                ["Suhbatlardan qidirish", "Поиск по чатам", "Search chats"],
+                ["Bugun", "Сегодня", "Today"],
+                ["Kecha", "Вчера", "Yesterday"],
+                ["Oxirgi 7 kun", "Последние 7 дней", "Previous 7 days"],
+                ["Oldinroq", "Ранее", "Earlier"],
+                ["Hech narsa topilmadi.", "Ничего не найдено.", "Nothing found."],
+                ["Hali saqlangan suhbat yo'q. Birinchi savolingizdan keyin shu yerda paydo bo'ladi.", "Сохранённых чатов пока нет. Они появятся здесь после первого вопроса.", "No saved chats yet. They will appear here after your first question."],
+                ["Suhbatni ochib bo'lmadi.", "Не удалось открыть чат.", "Couldn't open the chat."],
+                ["\"{title}\" suhbati o'chirilsinmi?", "Удалить чат «{title}»?", "Delete the chat \"{title}\"?"],
+                ["Barcha saqlangan suhbatlar o'chirilsinmi? Buni qaytarib bo'lmaydi.", "Удалить все сохранённые чаты? Это нельзя отменить.", "Delete all saved chats? This cannot be undone."],
+                ["Sizni eshityapman", "Слушаю вас", "I'm listening"],
+                ["Tayyor", "Готов", "Ready"],
+                ["Kutish rejimi", "Режим ожидания", "Standby"],
+                ["Eshityapman", "Слушаю", "Listening"],
+                ["O'ylayapman", "Думаю", "Thinking"],
+                ["Gapiryapman", "Говорю", "Speaking"],
+                ["\"Hayot\" deb chaqirganda uyg'onsin", "Просыпаться, когда зовут «Hayot»", "Wake up when I say \"Hayot\""],
+                ["Doimiy suhbat", "Постоянный разговор", "Continuous conversation"],
+                ["SUHBAT", "ЧАТ", "CHAT"],
+                ["Ob-havo qanday?", "Какая погода?", "What's the weather?"],
+                ["Dollar kursi", "Курс доллара", "Dollar rate"],
+                ["Batareya qancha?", "Сколько заряда?", "Battery level?"],
+                ["Eslatmalarim", "Мои напоминания", "My reminders"],
+                ["Bugungi yangiliklar", "Новости сегодня", "Today's news"],
+                ["Gapirish", "Говорить", "Speak"],
+                ["Yuborish", "Отправить", "Send"],
+                ["Buyruq yozing yoki mikrofonni bosing...", "Напишите команду или нажмите на микрофон...", "Type a command or tap the microphone..."],
+                ["Xabar yozing...", "Напишите сообщение...", "Type a message..."],
+                ["hurmatli foydalanuvchi", "уважаемый пользователь", "dear user"],
+                ["\"Hayot\" deb chaqiring, {name}", "Скажите «Hayot», {name}", "Say \"Hayot\", {name}"],
+                ["Xizmatingizdaman, {name}", "К вашим услугам, {name}", "At your service, {name}"],
+                ["Salom, hurmatli foydalanuvchi! Men Hayotman — shaxsiy yordamchingiz. Tanishib olsak bo'ladimi? Ismingizni ayting.", "Здравствуйте, уважаемый пользователь! Я Hayot — ваш личный помощник. Давайте познакомимся? Назовите своё имя.", "Hello, dear user! I'm Hayot, your personal assistant. Shall we get acquainted? Tell me your name."],
+                ["Xush kelibsiz, {name}! Sizga qanday yordam bera olaman?", "Добро пожаловать, {name}! Чем могу помочь?", "Welcome, {name}! How can I help you?"],
+                ["Yangi suhbat, {name}. Sizni eshitaman.", "Новый чат, {name}. Слушаю вас.", "New chat, {name}. I'm listening."],
+                ["Labbay, eshitaman", "Слушаю", "I'm listening"],
+                ["hali ham tinglayapman", "всё ещё слушаю", "still listening"],
+                ["Audio chalinmadi — sahifani bir marta bosib qo'ying.", "Звук не воспроизвёлся — нажмите на страницу один раз.", "Audio didn't play — tap the page once."],
+                ["Mikrofonga ruxsat berilmadi", "Нет доступа к микрофону", "Microphone access denied"],
+                ["Mikrofon xatosi:", "Ошибка микрофона:", "Microphone error:"],
+                ["Ovoz ijrosida xato:", "Ошибка воспроизведения звука:", "Audio playback error:"],
+                ["▶ Ochish: ", "▶ Открыть: ", "▶ Open: "],
+                ["Xato yuz berdi", "Произошла ошибка", "An error occurred"],
+                ["Server bilan aloqa uzildi.", "Связь с сервером потеряна.", "Lost connection to the server."],
+                ["Server javob bermayapti", "Сервер не отвечает", "Server is not responding"],
+                ["Eslatma vaqti keldi", "Пришло время напоминания", "Reminder time"],
+                ["Ulangan: {name}", "Подключено: {name}", "Connected: {name}"],
+                ["Bu brauzer ovozni tanimaydi — Chrome ishlating yoki yozib yuboring", "Этот браузер не распознаёт речь — используйте Chrome или напишите текстом", "This browser can't recognize speech — use Chrome or type your message"],
+                ["Savol bo'sh.", "Пустой вопрос.", "Empty question."],
+                ["AI bilan bog'lanishda xato yuz berdi. Birozdan keyin qayta urinib ko'ring.", "Ошибка связи с ИИ. Попробуйте ещё раз чуть позже.", "Couldn't reach the AI. Please try again in a moment."],
+                ["Hayot, telegramni och", "Hayot, открой Telegram", "Hayot, open Telegram"],
+
+                // ---- Kirish / ro'yxatdan o'tish ----
+                ["Kirish — HAYOT", "Вход — HAYOT", "Log in — HAYOT"],
+                ["Ro'yxatdan o'tish — HAYOT", "Регистрация — HAYOT", "Sign up — HAYOT"],
+                ["Qurilmalar — HAYOT", "Устройства — HAYOT", "Devices — HAYOT"],
+                ["Kompyuterni ulash — HAYOT", "Подключение компьютера — HAYOT", "Connect a computer — HAYOT"],
+                ["Xush kelibsiz", "Добро пожаловать", "Welcome"],
+                ["Hayot bilan suhbatlashish uchun akkauntingizga kiring.", "Войдите в аккаунт, чтобы поговорить с Hayot.", "Log in to your account to talk to Hayot."],
+                ["Login yoki parol noto'g'ri.", "Неверный логин или пароль.", "Incorrect username or password."],
+                ["Login", "Логин", "Username"],
+                ["Parol", "Пароль", "Password"],
+                ["Kirish", "Войти", "Log in"],
+                ["Akkauntingiz yo'qmi?", "Нет аккаунта?", "Don't have an account?"],
+                ["Ro'yxatdan o'ting", "Зарегистрируйтесь", "Sign up"],
+                ["Ro'yxatdan o'tish", "Регистрация", "Sign up"],
+                ["Hayot sizni ismingiz bilan taniydi va siz haqingizdagi ma'lumotlarni faqat sizning akkauntingizda saqlaydi.", "Hayot будет обращаться к вам по имени и хранить сведения о вас только в вашем аккаунте.", "Hayot will address you by name and keep information about you only in your account."],
+                ["Ismingiz", "Ваше имя", "Your name"],
+                ["Lotin harflari, raqamlar va @ . + - _ belgilari.", "Латинские буквы, цифры и символы @ . + - _", "Latin letters, digits and the symbols @ . + - _"],
+                ["Kamida 8 ta belgi, faqat raqamlardan iborat bo'lmasin.", "Не менее 8 символов, не только цифры.", "At least 8 characters, not only digits."],
+                ["Parolni takrorlang", "Повторите пароль", "Repeat the password"],
+                ["Taklif kodi", "Код приглашения", "Invitation code"],
+                ["Kodni Hayot egasidan oling.", "Получите код у владельца Hayot.", "Get the code from the owner of Hayot."],
+                ["Taklif kodi noto'g'ri.", "Неверный код приглашения.", "Incorrect invitation code."],
+                ["Akkauntingiz bormi?", "Уже есть аккаунт?", "Already have an account?"],
+                ["Kiring", "Войдите", "Log in"],
+
+                // ---- Qurilmalar sahifasi ----
+                ["← Hayot'ga qaytish", "← Вернуться в Hayot", "← Back to Hayot"],
+                ["Hayot telefon va kompyuterlaringizda ishlaydi. Qaysi qurilmadan gapirsangiz, buyruqni o'sha qurilmada bajaradi. \"Kompyuterda och\" desangiz — kompyuterda.", "Hayot работает на вашем телефоне и компьютере. Команду он выполняет на том устройстве, с которого вы говорите. Скажете «Открой на компьютере» — откроет на компьютере.", "Hayot works on your phone and your computer. It runs a command on the device you are speaking from. Say \"open on the computer\" and it opens there."],
+                ["Telefon", "Телефон", "Phone"],
+                ["Alohida dastur kerak emas", "Отдельная программа не нужна", "No separate app needed"],
+                ["Shu saytni telefon brauzerida oching — Hayot o'sha zahoti ishlaydi.", "Откройте этот сайт в браузере телефона — Hayot сразу заработает.", "Open this site in your phone's browser — Hayot works right away."],
+                ["Siz hozir telefondasiz — bu telefon Hayot bilan ishlashga tayyor.", "Вы сейчас на телефоне — он готов работать с Hayot.", "You are on your phone right now — it's ready to work with Hayot."],
+                ["Ilovalarni ochadi: Telegram, WhatsApp, Instagram, YouTube, Spotify, TikTok, Gmail, xaritalar, Yandex Go", "Открывает приложения: Telegram, WhatsApp, Instagram, YouTube, Spotify, TikTok, Gmail, карты, Yandex Go", "Opens apps: Telegram, WhatsApp, Instagram, YouTube, Spotify, TikTok, Gmail, maps, Yandex Go"],
+                ["Qo'ng'iroq va SMS tayyorlaydi — siz faqat tasdiqlaysiz", "Готовит звонок и SMS — вам остаётся только подтвердить", "Prepares calls and SMS — you only confirm"],
+                ["Xaritada yo'nalish ko'rsatadi", "Показывает маршрут на карте", "Shows directions on the map"],
+                ["Batareyani aytadi (Android)", "Сообщает заряд батареи (Android)", "Tells the battery level (Android)"],
+                ["Telefon xavfsizligi uchun ilova odatda bir marta tugma bosganda ochiladi — Hayot suhbatda tugma chiqaradi. Ovoz, musiqa va sozlamalarni brauzer orqali boshqarib bo'lmaydi. iPhone'da ba'zi ilovalar ochilmasligi mumkin.", "Из соображений безопасности телефон обычно открывает приложение только после нажатия кнопки — Hayot показывает её в чате. Громкостью, музыкой и настройками через браузер управлять нельзя. На iPhone некоторые приложения могут не открыться.", "For phone security an app usually opens only after you tap a button — Hayot shows that button in the chat. Volume, music and settings can't be controlled through the browser. Some apps may not open on iPhone."],
+                ["Kompyuterlar", "Компьютеры", "Computers"],
+                ["Kompyuterda ilovalarni ochish, ovoz, musiqa, yorqinlik va skrinshot uchun unda kichik yordamchi dastur ishlab turishi kerak.", "Чтобы открывать приложения, управлять звуком, музыкой, яркостью и делать скриншоты, на компьютере должна работать небольшая вспомогательная программа.", "To open apps, control sound, music and brightness, or take screenshots, a small helper program must be running on the computer."],
+                ["Kompyuter qo'shildi.", "Компьютер добавлен.", "Computer added."],
+                ["Uning kaliti quyida — u faqat hozir bir marta ko'rsatiladi, nusxalab oling:", "Его ключ ниже — он показывается только сейчас и один раз, скопируйте:", "Its key is below — it is shown only once, right now. Copy it:"],
+                ["Kompyuteringizda buyruqlar oynasini (cmd) ochib, quyidagini yozing:", "Откройте на компьютере командную строку (cmd) и введите:", "Open the command prompt (cmd) on your computer and type:"],
+                ["Hozir ulangan", "Сейчас подключён", "Connected now"],
+                ["Oxirgi marta: {time}", "Последний раз: {time}", "Last seen: {time}"],
+                ["Hali ulanmagan", "Ещё не подключался", "Not connected yet"],
+                ["· {n} ta ilova", "· приложений: {n}", "· {n} apps"],
+                ["Ruxsatlar", "Разрешения", "Permissions"],
+                ["Saqlash", "Сохранить", "Save"],
+                ["Hali kompyuter qo'shilmagan.", "Компьютеры пока не добавлены.", "No computers added yet."],
+                ["Kompyuter qo'shish", "Добавить компьютер", "Add a computer"],
+                ["Hayot dasturini yuklab olish", "Скачать программу Hayot", "Download the Hayot app"],
+                ["Tamom. Kompyuter yonganda Hayot o'zi ishga tushadi.", "Готово. Hayot будет запускаться сам при включении компьютера.", "Done. Hayot starts by itself when the computer turns on."],
+                ["Qo'lda ulash (kalit bilan)", "Подключить вручную (по ключу)", "Connect manually (with a key)"],
+                ["Kalit olish", "Получить ключ", "Get a key"],
+                ["Masalan: Uy noutbuki", "Например: Домашний ноутбук", "For example: Home laptop"],
+                ["{name} o'chirilsinmi? U Hayot'dan uziladi.", "Удалить {name}? Он будет отключён от Hayot.", "Delete {name}? It will be disconnected from Hayot."],
+                ["Ilovalarni ochish va yopish", "Открывать и закрывать приложения", "Open and close apps"],
+                ["Ovoz va musiqani boshqarish", "Управлять звуком и музыкой", "Control sound and music"],
+                ["Ekran yorqinligini o'zgartirish", "Менять яркость экрана", "Change screen brightness"],
+                ["Skrinshot olish", "Делать скриншоты", "Take screenshots"],
+                ["Batareya holatini ko'rish", "Смотреть состояние батареи", "See the battery status"],
+                ["Qulflash, uxlatish, o'chirish va qayta yoqish", "Блокировать, переводить в сон, выключать и перезагружать", "Lock, sleep, shut down and restart"],
+
+                // ---- Kompyuterni ulash (pair) ----
+                ["Kompyuter ulanmoqchi", "Компьютер хочет подключиться", "A computer wants to connect"],
+                ["Hayot nimalarga ruxsat oladi:", "Что Hayot сможет делать:", "What Hayot will be allowed to do:"],
+                ["Ruxsatlarni keyin ham \"Qurilmalar\" sahifasida o'zgartirish mumkin.", "Разрешения можно изменить позже на странице «Устройства».", "You can change the permissions later on the \"Devices\" page."],
+                ["Rad etish", "Отклонить", "Deny"],
+                ["Ruxsat berish", "Разрешить", "Allow"],
+                ["Kompyuter ulandi", "Компьютер подключён", "Computer connected"],
+                ["«{pc}» endi Hayot buyruqlarini bajaradi. Kompyuter yonganda dastur o'zi ishga tushadi.", "«{pc}» теперь выполняет команды Hayot. Программа запускается сама при включении компьютера.", "\"{pc}\" will now carry out Hayot's commands. The program starts by itself when the computer turns on."],
+                ["Hayot'ga o'tish", "Перейти в Hayot", "Go to Hayot"],
+                ["Rad etildi", "Отклонено", "Denied"],
+                ["Kompyuter ulanmadi. Fikringiz o'zgarsa, dasturni qayta ishga tushiring.", "Компьютер не подключён. Если передумаете, запустите программу заново.", "The computer was not connected. If you change your mind, start the program again."],
+                ["Havola eskirgan", "Ссылка устарела", "Link expired"],
+                ["Bu ulanish havolasi 10 daqiqa ichida ishlatilmagan yoki allaqachon ishlatilgan. Hayot dasturini kompyuteringizda qayta ishga tushiring.", "Эта ссылка не была использована в течение 10 минут или уже использована. Запустите программу Hayot на компьютере заново.", "This link wasn't used within 10 minutes or has already been used. Start the Hayot program on your computer again."]
+            ];
+
+            // Aralash (matn + <b>/<a>) bo'laklar: element data-h="kalit" bilan belgilanadi
+            var HTML = {
+                'dev.tip': [
+                    '<strong>Maslahat:</strong> brauzer menyusidan <em>"Bosh ekranga qo\'shish"</em> ni tanlang — Hayot ilova kabi o\'z belgisi bilan ochiladi.',
+                    '<strong>Совет:</strong> выберите в меню браузера <em>«Добавить на главный экран»</em> — Hayot будет открываться как приложение со своим значком.',
+                    '<strong>Tip:</strong> choose <em>"Add to Home screen"</em> in the browser menu — Hayot will open like an app with its own icon.'],
+                'dev.tokenNote': [
+                    'Dastur ishga tushgach, kalit saqlanib qoladi — keyingi safar shunchaki <code>python agent.py</code> yetarli.',
+                    'После запуска ключ сохранится — в следующий раз достаточно просто <code>python agent.py</code>.',
+                    'Once the program starts, the key is saved — next time just <code>python agent.py</code> is enough.'],
+                'dev.exe': [
+                    '<strong>HayotAgent.exe</strong> ni yuklab oling va ishga tushiring.<div class="hint">Windows "kompyuteringiz himoyalandi" desa: <em>Batafsil</em> → <em>Baribir ishga tushirish</em>.</div>',
+                    'Скачайте и запустите <strong>HayotAgent.exe</strong>.<div class="hint">Если Windows пишет «Защита компьютера»: <em>Подробнее</em> → <em>Всё равно выполнить</em>.</div>',
+                    'Download and run <strong>HayotAgent.exe</strong>.<div class="hint">If Windows says "Windows protected your PC": <em>More info</em> → <em>Run anyway</em>.</div>'],
+                'dev.py1': [
+                    'Kompyuterda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> bo\'lishi kerak (bir marta o\'rnatiladi).',
+                    'На компьютере должен быть <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> (устанавливается один раз).',
+                    'The computer needs <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> (installed once).'],
+                'dev.py2': [
+                    '<strong>HayotAgent.py</strong> ni yuklab oling va ustiga ikki marta bosing.',
+                    'Скачайте <strong>HayotAgent.py</strong> и дважды щёлкните по нему.',
+                    'Download <strong>HayotAgent.py</strong> and double-click it.'],
+                'dev.allow': [
+                    'Brauzerda sahifa ochiladi. <strong>Ruxsat berish</strong> ni bosing.',
+                    'В браузере откроется страница. Нажмите <strong>«Разрешить»</strong>.',
+                    'A page opens in the browser. Click <strong>Allow</strong>.'],
+                'pair.warn': [
+                    'Faqat hozir o\'zingiz ishga tushirgan Hayot dasturi bo\'lsa ruxsat bering. Kompyuter <strong>{name}</strong> akkauntiga ulanadi.',
+                    'Разрешайте, только если вы сами сейчас запустили программу Hayot. Компьютер будет подключён к аккаунту <strong>{name}</strong>.',
+                    'Allow only if you have just started the Hayot program yourself. The computer will be connected to the account <strong>{name}</strong>.']
+            };
+            var UZ = 0, RU = 1, EN = 2, IDX = { uz: 0, ru: 1, en: 2 };
+
+            function norm(s) { return String(s).replace(/\s+/g, ' ').trim(); }
+            function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+            function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+            var EXACT = {}, PATTERNS = [];
+            DICT.forEach(function (row) {
+                var key = norm(row[UZ]);
+                EXACT[key] = row;
+                if (key.indexOf('{') >= 0) {
+                    var names = [];
+                    var src = key.split(/(\{\w+\})/).map(function (part) {
+                        var m = /^\{(\w+)\}$/.exec(part);
+                        if (m) { names.push(m[1]); return '(.+)'; }
+                        return reEsc(part);
+                    }).join('');
+                    PATTERNS.push({ re: new RegExp('^' + src + '$'), names: names, row: row });
+                }
+            });
+
+            function fill(tpl, vars) {
+                return tpl.replace(/\{(\w+)\}/g, function (m, k) { return (vars && vars[k] != null) ? vars[k] : m; });
+            }
+
+            // ---- Tanlangan til ----
+            function readCookie() {
+                var m = document.cookie.match(new RegExp('(?:^|; )' + COOKIE + '=([a-z]{2})'));
+                return m ? m[1] : null;
+            }
+            function stored() {
+                var v = null;
+                try { v = localStorage.getItem(KEY); } catch (e) {}
+                if (!v) v = readCookie();
+                return LANGS[v] ? v : null;
+            }
+            var lang = stored() || 'uz';
+
+            function translate(uz, vars) {
+                var key = norm(uz);
+                if (lang !== 'uz') {
+                    var row = EXACT[key];
+                    if (row) return fill(row[IDX[lang]], vars);
+                    for (var i = 0; i < PATTERNS.length; i++) {
+                        var m = PATTERNS[i].re.exec(key);
+                        if (m) {
+                            var v = {};
+                            PATTERNS[i].names.forEach(function (n, j) { v[n] = m[j + 1]; });
+                            return fill(PATTERNS[i].row[IDX[lang]], v);
+                        }
+                    }
+                    return null;
+                }
+                return fill(uz, vars);
+            }
+            function t(uz, vars) {
+                var r = translate(uz, vars);
+                return r === null ? fill(uz, vars) : r;
+            }
+
+            // ---- Sahifani o'girish ----
+            var SKIP = 'script,style,pre,code,textarea,noscript,#log,.chat-open,[data-i18n-skip]';
+            var ATTRS = ['placeholder', 'title', 'aria-label'];
+
+            function doText(node) {
+                var p = node.parentNode;
+                if (!p || (p.closest && p.closest(SKIP))) return;
+                var orig = node.__uz !== undefined ? node.__uz : node.nodeValue;
+                var n = norm(orig);
+                if (!n) return;
+                var tr = lang === 'uz' ? null : translate(n);
+                if (tr === null) {
+                    if (node.__uz !== undefined) { node.nodeValue = node.__uz; delete node.__uz; }
+                    return;
+                }
+                if (node.__uz === undefined) node.__uz = orig;
+                node.nodeValue = orig.match(/^\s*/)[0] + tr + orig.match(/\s*$/)[0];
+            }
+            function doAttrs(el) {
+                if (el.closest && el.closest(SKIP)) return;
+                ATTRS.forEach(function (a) {
+                    if (!el.hasAttribute(a)) return;
+                    var store = el.__uzattr || (el.__uzattr = {});
+                    var orig = store[a] !== undefined ? store[a] : el.getAttribute(a);
+                    var tr = lang === 'uz' ? null : translate(orig);
+                    if (tr === null) {
+                        if (store[a] !== undefined) { el.setAttribute(a, store[a]); delete store[a]; }
+                        return;
+                    }
+                    store[a] = orig;
+                    el.setAttribute(a, tr);
+                });
+            }
+            function doHtml(el) {
+                var k = el.getAttribute('data-h'), row = HTML[k];
+                if (!row) return;
+                var vars = {};
+                Array.prototype.forEach.call(el.attributes, function (a) {
+                    if (a.name.indexOf('data-v-') === 0) vars[a.name.slice(7)] = esc(a.value);
+                });
+                el.innerHTML = fill(row[IDX[lang]], vars);
+            }
+            function walk(root) {
+                if (root.nodeType === 3) { doText(root); return; }
+                if (root.nodeType !== 1) return;
+                if (root.matches && root.matches(SKIP)) return;
+                if (root.hasAttribute('data-h')) { doHtml(root); return; }
+                doAttrs(root);
+                var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+                    acceptNode: function (n) {
+                        if (n.nodeType === 1) {
+                            if (n.matches(SKIP)) return NodeFilter.FILTER_REJECT;
+                            if (n.hasAttribute('data-h')) { doHtml(n); return NodeFilter.FILTER_REJECT; }
+                            doAttrs(n);
+                            return NodeFilter.FILTER_SKIP;
+                        }
+                        return NodeFilter.FILTER_ACCEPT;
+                    }
+                });
+                var nodes = [], x;
+                while ((x = w.nextNode())) nodes.push(x);
+                nodes.forEach(doText);
+            }
+            function applyTitle() {
+                if (document.__uzTitle === undefined) document.__uzTitle = document.title;
+                var tr = lang === 'uz' ? null : translate(document.__uzTitle);
+                document.title = tr === null ? document.__uzTitle : tr;
+            }
+            function applyAll() {
+                document.documentElement.lang = lang;
+                applyTitle();
+                if (document.body) walk(document.body);
+            }
+
+            // Sahifaga keyin qo'shilgan elementlar ham o'giriladi
+            var observer = null;
+            function observe() {
+                if (observer || !window.MutationObserver) return;
+                observer = new MutationObserver(function (list) {
+                    if (lang === 'uz') return;
+                    list.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, walk); });
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            }
+
+            // ---- Til tanlash menyusi ----
+            var menus = [];
+            function closeMenus() {
+                menus.forEach(function (m) { m.menu.hidden = true; m.btn.setAttribute('aria-expanded', 'false'); });
+            }
+            function renderMenu(m) {
+                m.menu.innerHTML = '';
+                Object.keys(LANGS).forEach(function (code) {
+                    var b = document.createElement('button');
+                    b.type = 'button'; b.setAttribute('role', 'menuitemradio');
+                    b.setAttribute('aria-checked', code === lang ? 'true' : 'false');
+                    b.innerHTML = '<span class="lang-flag">' + LANGS[code].code + '</span><span class="lang-name">' + esc(LANGS[code].name) + '</span>' +
+                        '<svg class="lang-tick" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+                    b.onclick = function (e) { e.stopPropagation(); setLang(code); closeMenus(); };
+                    m.menu.appendChild(b);
+                });
+                var codeEl = m.btn.querySelector('.lang-code');
+                if (codeEl) codeEl.textContent = LANGS[lang].code;
+            }
+            function mount(btn) {
+                var menu = document.createElement('div');
+                menu.className = 'lang-menu'; menu.hidden = true; menu.setAttribute('role', 'menu');
+                btn.parentNode.appendChild(menu);
+                var m = { btn: btn, menu: menu };
+                menus.push(m);
+                btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+                btn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    var open = menu.hidden;
+                    closeMenus();
+                    menu.hidden = !open;
+                    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+                renderMenu(m);
+            }
+            document.addEventListener('click', closeMenus);
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenus(); });
+
+            function setLang(code) {
+                if (!LANGS[code]) return;
+                lang = code;
+                try { localStorage.setItem(KEY, code); } catch (e) {}
+                document.cookie = COOKIE + '=' + code + '; path=/; max-age=31536000; samesite=lax';
+                applyAll();
+                menus.forEach(renderMenu);
+                var s = document.getElementById('lang-suggest'); if (s) s.remove();
+                document.dispatchEvent(new CustomEvent('hayot-lang', { detail: { lang: code } }));
+            }
+
+            // ---- Birinchi kirgan foydalanuvchiga taklif (Telegramdagi kabi) ----
+            var SUGGEST = {
+                ru: { q: 'Продолжить на русском языке?', yes: 'Продолжить на русском' },
+                en: { q: 'Continue in English?', yes: 'Continue in English' }
+            };
+            function suggested() {
+                var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'uz'];
+                for (var i = 0; i < list.length; i++) {
+                    var c = String(list[i]).slice(0, 2).toLowerCase();
+                    if (c === 'uz') return null;
+                    if (SUGGEST[c]) return c;
+                }
+                return null;
+            }
+            function suggest() {
+                if (stored()) return;
+                var c = suggested();
+                if (!c || document.getElementById('lang-suggest')) return;
+                var box = document.createElement('div');
+                box.id = 'lang-suggest'; box.setAttribute('data-i18n-skip', '');
+                box.innerHTML = '<div class="ls-q">' + SUGGEST[c].q + '</div>' +
+                    '<div class="ls-row"><button type="button" class="ls-yes"></button><button type="button" class="ls-no">O\'zbek tilida davom etish</button></div>';
+                box.querySelector('.ls-yes').textContent = SUGGEST[c].yes;
+                box.querySelector('.ls-yes').onclick = function () { setLang(c); };
+                box.querySelector('.ls-no').onclick = function () { setLang('uz'); };
+                document.body.appendChild(box);
+            }
+
+            window.HayotLang = {
+                get: function () { return lang; },
+                set: setLang,
+                t: t,
+                mount: mount,
+                speech: function () { return LANGS[lang].speech; },
+                locale: function () { return LANGS[lang].locale; },
+                list: LANGS
+            };
+
+            function start() { applyAll(); observe(); suggest(); }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+            else start();
+        })();
+    </script>
+    <style>
+        .lang-wrap { position: relative; }
+        .lang-btn { gap: 6px; font-weight: 600; font-size: 0.82rem; letter-spacing: 1px; color: var(--cyan); }
+        .lang-menu {
+            position: absolute; right: 0; top: calc(100% + 8px); z-index: 80; min-width: 190px; padding: 6px;
+            background: var(--menu-bg, #0b1626); border: 1px solid var(--line); border-radius: 14px;
+            box-shadow: 0 16px 40px var(--shadow, rgba(0, 0, 0, 0.5));
+        }
+        .lang-menu[hidden] { display: none; }
+        .lang-menu button {
+            display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 10px;
+            border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; font-size: 0.92rem;
+            text-align: left; cursor: pointer;
+        }
+        .lang-menu button:hover { background: var(--soft, rgba(0, 210, 255, 0.08)); }
+        .lang-flag {
+            display: grid; place-items: center; width: 30px; height: 24px; border-radius: 6px;
+            border: 1px solid var(--line); color: var(--cyan); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.5px;
+        }
+        .lang-name { flex: 1; }
+        .lang-tick { color: var(--cyan); visibility: hidden; }
+        .lang-menu button[aria-checked="true"] .lang-tick { visibility: visible; }
+        .lang-menu button[aria-checked="true"] { background: var(--soft, rgba(0, 210, 255, 0.08)); }
+        #lang-suggest {
+            position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+            z-index: 90; width: min(420px, calc(100vw - 32px)); padding: 16px;
+            background: var(--menu-bg, #0b1626); color: var(--text); border: 1px solid var(--cyan);
+            border-radius: 16px; box-shadow: 0 16px 50px var(--shadow, rgba(0, 0, 0, 0.6));
+            animation: ls-in .3s ease;
+        }
+        @keyframes ls-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+        #lang-suggest .ls-q { font-weight: 500; margin-bottom: 12px; }
+        #lang-suggest .ls-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        #lang-suggest button { flex: 1 1 160px; min-height: 44px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 0.9rem; cursor: pointer; }
+        #lang-suggest .ls-yes { border: 0; background: var(--cyan); color: var(--on-accent, #04070f); font-weight: 600; }
+        #lang-suggest .ls-no { border: 1px solid var(--line); background: none; color: var(--text); }
+    </style>

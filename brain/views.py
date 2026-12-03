@@ -12,12 +12,13 @@ import re
 
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .assistant import make_audio, make_phrase, run_agent
+from .i18n import ADDRESS, LANGS, PHRASES, REMINDER, get_lang
 import random
 
 from .models import PERMISSIONS, Command, Conversation, Device, PairRequest, Person, Reminder, clean_permissions
@@ -26,15 +27,6 @@ from .tools import Ctx
 need_login = login_required(login_url="/login/")
 MAX_LIST = 100            # ro'yxatda ko'rsatiladigan suhbatlar soni
 MAX_HISTORY_REPLAY = 20   # eski suhbat ochilganda Hayot eslab qoladigan xabarlar soni
-
-# Hayot tinglash paytida aytadigan qisqa iboralar (har safar tasodifiy bittasi tanlanadi).
-# Matnni o'zgartirsangiz, yangi ovoz fayli o'zi yaratiladi.
-PHRASES = {
-    "wake": ["Labbay, eshitaman.", "Ha, sizni eshityapman.", "Labbay, xizmatingizdaman."],
-    "still": ["Men hali ham sizni tinglayapman.", "Eshityapman, gapiravering."],
-    "bye": ["Mayli, kerak bo'lsam chaqiring.", "Yaxshi, kerak bo'lsam, Hayot deng."],
-}
-
 
 # ======================= Akkaunt =======================
 def _attach_person(request):
@@ -83,16 +75,18 @@ def register(request):
     nxt = _safe_next(request)
     if request.user.is_authenticated:
         return redirect(nxt or "/")
-    form = RegisterForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        user = form.save()
-        login(request, user)
-        _attach_person(request)
-        return redirect(nxt or "/")
-    return render(request, "brain/register.html", {
-        "form": form, "need_invite": bool(getattr(settings, "HAYOT_INVITE_CODE", "")),
-        "next": nxt,
-    })
+    lang = get_lang(request)
+    with translation.override(lang):  # Django'ning o'z xato xabarlari ham tanlangan tilda chiqadi
+        form = RegisterForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            user = form.save()
+            login(request, user)
+            _attach_person(request)
+            return redirect(nxt or "/")
+        return render(request, "brain/register.html", {
+            "form": form, "need_invite": bool(getattr(settings, "HAYOT_INVITE_CODE", "")),
+            "next": nxt,
+        })
 
 
 # ======================= Asosiy sahifa va suhbat =======================
@@ -115,6 +109,7 @@ def me(request):
 
 @need_login
 def ask(request):
+    lang = get_lang(request)
     savol = request.GET.get("savol", "").strip()[:1000]
     if not savol:
         return JsonResponse({"xato": "Savol bo'sh."})
@@ -127,13 +122,13 @@ def ask(request):
         variantlar = []
 
     try:
-        javob, havolalar = run_agent(request, savol, variantlar)
+        javob, havolalar = run_agent(request, savol, variantlar, lang)
     except Exception as e:
         print("AI xatosi:", e)
         return JsonResponse({"xato": "AI bilan bog'lanishda xato yuz berdi. Birozdan keyin qayta urinib ko'ring."})
 
     try:
-        audio_url = make_audio(javob)
+        audio_url = make_audio(javob, lang)
     except Exception as e:
         print("TTS xatosi:", e)
         audio_url = None
@@ -151,16 +146,17 @@ def reminders_due(request):
     if not due:
         return JsonResponse({"items": []})
 
+    lang = get_lang(request)
     parts = []
     for r in due:
-        murojaat = r.person.name if r.person else "Hurmatli foydalanuvchi"
-        parts.append(f"{murojaat}, eslatma: {r.text}.")
+        murojaat = r.person.name if r.person else ADDRESS[lang]
+        parts.append(REMINDER[lang].format(name=murojaat, text=r.text))
         r.done = True
         r.save(update_fields=["done"])
     javob = " ".join(parts)
 
     try:
-        audio_url = make_audio(javob)
+        audio_url = make_audio(javob, lang)
     except Exception as e:
         print("TTS xatosi:", e)
         audio_url = None
@@ -170,12 +166,13 @@ def reminders_due(request):
 @need_login
 def phrases(request):
     """Tinglash iboralarining ovoz fayllari."""
+    lang = get_lang(request)
     out = {}
-    for key, texts in PHRASES.items():
+    for key, texts in PHRASES[lang].items():
         urls = []
         for t in texts:
             try:
-                urls.append(make_phrase(t))
+                urls.append(make_phrase(t, lang))
             except Exception as e:
                 print("Ibora ovozi yaratilmadi:", t, e)
         out[key] = urls

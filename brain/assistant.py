@@ -14,10 +14,10 @@ import edge_tts
 from django.conf import settings
 from django.utils import timezone
 
+from .i18n import DEFAULT_LANG, LANGS, NO_ANSWER
 from .tools import Ctx, build_tools, call_tool
 
 MODEL = getattr(settings, "HAYOT_MODEL", "claude-sonnet-5-5")
-VOICE = getattr(settings, "HAYOT_VOICE", "uz-UZ-SardorNeural")  # ayol ovozi: uz-UZ-MadinaNeural
 MAX_HISTORY = 20          # suhbatda eslab qolinadigan oxirgi xabarlar soni
 NEW_CHAT_AFTER = 10 * 60  # shuncha soniya savol berilmasa, yangi suhbat boshlanadi
 
@@ -38,7 +38,7 @@ def get_client():
     return _client
 
 
-def build_system(ctx, first_turn=True):
+def build_system(ctx, first_turn=True, lang=DEFAULT_LANG):
     person = ctx.person
     now = timezone.localtime().strftime("%Y-%m-%d %H:%M, %A")
 
@@ -110,7 +110,8 @@ Javob tuzilishi:
   Agar javobing o'zi savol bo'lsa (aniqlashtirish yoki tasdiq so'rash), yakunlovchi gap qo'shma.
 
 Qoidalar:
-- Har doim o'zbek tilida (lotin yozuvida) javob ber.
+- Har doim {LANGS[lang]['prompt']} javob ber: foydalanuvchi tilni saytdan o'zi tanlagan. U boshqa tilda
+  gapirsa ham, javobni shu tilda ber (bu qoida ustuvor). Yakunlovchi gapni ham shu tilda ayt.
 - Javoblaring ovoz bilan o'qiladi: qisqa va tabiiy gapir (odatda 1–3 gap).
   Markdown, ro'yxat, emoji, havolalar ishlatma. Raqamlarni o'qishga qulay yoz.
 - Telefonda yoki kompyuterda biror amal so'ralsa, tegishli vositani chaqir. Vosita xato qaytarsa, rostini ayt.
@@ -123,7 +124,7 @@ Qoidalar:
 """
 
 
-def run_agent(request, savol: str, variantlar=None):
+def run_agent(request, savol: str, variantlar=None, lang=DEFAULT_LANG):
     """Savolga javob beradi. (javob, havolalar) qaytaradi. Suhbat tarixi sessiyada saqlanadi."""
     ctx = Ctx(request)
 
@@ -139,12 +140,12 @@ def run_agent(request, savol: str, variantlar=None):
     if variantlar:
         content += "\n[Tanish variantlari: " + " | ".join(variantlar) + "]"
     messages = history + [{"role": "user", "content": content}]
-    javob = "Kechirasiz, javob tayyorlay olmadim."
+    javob = NO_ANSWER[lang]
 
     # Tizim ko'rsatmasi bitta savol davomida O'ZGARMASLIGI kerak: AI vosita chaqirib,
     # keyin davom etganda ko'rsatma boshqacha bo'lsa (masalan, daqiqa almashsa yoki
     # foydalanuvchi ismi saqlansa), API so'rovni rad etadi.
-    system = build_system(ctx, first_turn=not history)
+    system = build_system(ctx, first_turn=not history, lang=lang)
     tools = build_tools(ctx) + [WEB_SEARCH]
 
     for _ in range(8):  # bir savolda ko'pi bilan 8 bosqich
@@ -209,18 +210,26 @@ def save_exchange(request, savol: str, javob: str):
         print("Suhbatni saqlashda xato:", e)
 
 
-def make_phrase(text: str) -> str:
+def voice_for(lang: str) -> str:
+    """settings.HAYOT_VOICE faqat o'zbek ovozini almashtiradi; boshqa tillar uchun i18n.py dagi ovoz olinadi."""
+    if lang == "uz":
+        return getattr(settings, "HAYOT_VOICE", LANGS["uz"]["voice"])
+    return LANGS.get(lang, LANGS[DEFAULT_LANG])["voice"]
+
+
+def make_phrase(text: str, lang: str = DEFAULT_LANG) -> str:
     """Doimiy iboralar ("Labbay, eshitaman" kabi) uchun mp3. Bir marta yaratiladi va saqlanadi."""
     folder = Path(settings.MEDIA_ROOT) / "phrases"
     folder.mkdir(parents=True, exist_ok=True)
-    name = hashlib.md5(f"{VOICE}|{text}".encode()).hexdigest()[:16] + ".mp3"
+    voice = voice_for(lang)
+    name = hashlib.md5(f"{voice}|{text}".encode()).hexdigest()[:16] + ".mp3"
     path = folder / name
     if not path.exists():
-        asyncio.run(edge_tts.Communicate(text, VOICE).save(str(path)))
+        asyncio.run(edge_tts.Communicate(text, voice).save(str(path)))
     return f"{settings.MEDIA_URL}phrases/{name}"
 
 
-def make_audio(text: str) -> str:
+def make_audio(text: str, lang: str = DEFAULT_LANG) -> str:
     """Matnni mp3 ga aylantiradi va uning URL manzilini qaytaradi."""
     audio_dir = Path(settings.MEDIA_ROOT) / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
@@ -228,5 +237,5 @@ def make_audio(text: str) -> str:
         if time.time() - old.stat().st_mtime > 600:
             old.unlink(missing_ok=True)
     name = f"{uuid.uuid4().hex}.mp3"
-    asyncio.run(edge_tts.Communicate(text, VOICE).save(str(audio_dir / name)))
+    asyncio.run(edge_tts.Communicate(text, voice_for(lang)).save(str(audio_dir / name)))
     return f"{settings.MEDIA_URL}audio/{name}"
