@@ -151,8 +151,12 @@ def reminders_due(request):
     for r in due:
         murojaat = r.person.name if r.person else ADDRESS[lang]
         parts.append(REMINDER[lang].format(name=murojaat, text=r.text))
-        r.done = True
-        r.save(update_fields=["done"])
+        if r.repeat:
+            r.due_at = r.next_due()
+            r.save(update_fields=["due_at"])
+        else:
+            r.done = True
+            r.save(update_fields=["done"])
     javob = " ".join(parts)
 
     try:

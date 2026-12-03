@@ -234,7 +234,11 @@ def forget_fact(ctx, keyword):
     return f"{deleted} ta ma'lumot o'chirildi." if deleted else "Bunday ma'lumot topilmadi."
 
 
-def add_reminder(ctx, text, minutes=None, at=None):
+_REPEAT_LABEL = {"daily": "har kuni", "weekdays": "ish kunlari", "weekly": "har hafta"}
+
+
+def add_reminder(ctx, text, minutes=None, at=None, repeat=""):
+    repeat = repeat if repeat in _REPEAT_LABEL else ""
     now = timezone.localtime()
     if minutes is not None:
         due = now + timedelta(minutes=float(minutes))
@@ -247,15 +251,19 @@ def add_reminder(ctx, text, minutes=None, at=None):
         return "Eslatma vaqti ko'rsatilmadi."
     if due <= now:
         return "Bu vaqt allaqachon o'tib ketgan."
-    r = Reminder.objects.create(owner=ctx.user, person=ctx.person, text=text, due_at=due)
-    return f"Eslatma #{r.id} saqlandi: {timezone.localtime(due):%Y-%m-%d %H:%M}."
+    r = Reminder.objects.create(owner=ctx.user, person=ctx.person, text=text, due_at=due, repeat=repeat)
+    extra = f", {_REPEAT_LABEL[repeat]} takrorlanadi" if repeat else ""
+    return f"Eslatma #{r.id} saqlandi: {timezone.localtime(due):%Y-%m-%d %H:%M}{extra}."
 
 
 def list_reminders(ctx):
     items = Reminder.objects.filter(owner=ctx.user, done=False)[:15]
     if not items:
         return "Kutilayotgan eslatmalar yo'q."
-    return "\n".join(f"#{r.id}: {timezone.localtime(r.due_at):%d-%m %H:%M} — {r.text}" for r in items)
+    return "\n".join(
+        f"#{r.id}: {timezone.localtime(r.due_at):%d-%m %H:%M} — {r.text}"
+        + (f" ({_REPEAT_LABEL[r.repeat]})" if r.repeat in _REPEAT_LABEL else "")
+        for r in items)
 
 
 def cancel_reminder(ctx, reminder_id):
@@ -303,6 +311,49 @@ def get_weather(ctx, city="Tashkent"):
             f"Ertaga {d['temperature_2m_min'][1]}…{d['temperature_2m_max'][1]}°C.")
 
 
+_NEWS_EDITIONS = {
+    "uz": "hl=uz&gl=UZ&ceid=UZ:uz",
+    "ru": "hl=ru&gl=UZ&ceid=UZ:ru",
+    "en": "hl=en&gl=UZ&ceid=UZ:en",
+}
+
+
+def parse_news(xml_text, limit=5):
+    """Google News RSS dan sarlavhalar ro'yxati: [(sarlavha, manba)]."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text)
+    out = []
+    for item in root.iter("item"):
+        title = (item.findtext("title") or "").strip()
+        source = (item.findtext("source") or "").strip()
+        if source and title.endswith(" - " + source):
+            title = title[: -len(source) - 3].strip()
+        if title:
+            out.append((title, source))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def get_news(ctx, topic="", lang="uz", count=5):
+    """Yangiliklar. topic bo'sh bo'lsa — asosiy yangiliklar."""
+    count = max(1, min(int(count or 5), 8))
+    ed = _NEWS_EDITIONS.get(lang, _NEWS_EDITIONS["uz"])
+    if topic.strip():
+        url = f"https://news.google.com/rss/search?q={urllib.parse.quote(topic.strip())}&{ed}"
+    else:
+        url = f"https://news.google.com/rss?{ed}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Hayot/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            items = parse_news(r.read().decode("utf-8"), count)
+    except Exception:
+        return "Yangiliklarni hozir olib bo'lmadi."
+    if not items:
+        return "Bu mavzu bo'yicha yangilik topilmadi."
+    return "Yangiliklar:\n" + "\n".join(f"{i}. {t}" + (f" ({s})" if s else "") for i, (t, s) in enumerate(items, 1))
+
+
 def get_currency(ctx, codes=None):
     wanted = {c.upper() for c in (codes or ["USD", "EUR", "RUB"])}
     data = _get_json("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
@@ -320,7 +371,7 @@ LOCAL_FUNCS = {
     "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact, "list_facts": list_facts,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
-    "get_weather": get_weather, "get_currency": get_currency,
+    "get_weather": get_weather, "get_news": get_news, "get_currency": get_currency,
 }
 
 
@@ -384,14 +435,21 @@ def build_tools(ctx):
         _tool("list_facts", "Foydalanuvchi haqida eslab qolingan hamma ma'lumotni ko'rsatadi ('meni nima eslaysan?')."),
         _tool("forget_fact", "Xotiradan kalit so'z bo'yicha ma'lumotni o'chiradi.", {"keyword": _str}, ["keyword"]),
         _tool("add_reminder", "Eslatma qo'yadi. Yoki minutes (hozirdan necha daqiqa keyin), "
-              "yoki at ('YYYY-MM-DD HH:MM', Toshkent vaqti) ber.",
-              {"text": _str, "minutes": {"type": "number"}, "at": _str}, ["text"]),
+              "yoki at ('YYYY-MM-DD HH:MM', Toshkent vaqti) ber. Takrorlanuvchi bo'lsa repeat ber: "
+              "daily (har kuni), weekdays (dushanbadan jumagacha), weekly (har hafta; at — birinchi marta).",
+              {"text": _str, "minutes": {"type": "number"}, "at": _str,
+               "repeat": {"type": "string", "enum": ["daily", "weekdays", "weekly"]}}, ["text"]),
         _tool("list_reminders", "Kutilayotgan eslatmalar ro'yxati."),
         _tool("cancel_reminder", "Eslatmani raqami bo'yicha bekor qiladi.",
               {"reminder_id": {"type": "integer"}}, ["reminder_id"]),
         _tool("get_time", "Hozirgi sana va vaqt."),
         _tool("get_weather", "Ob-havo: hozirgi va ertangi. Shahar nomini inglizcha ber (Tashkent, Samarkand).",
               {"city": _str}),
+        _tool("get_news", "Yangiliklar (Google News). topic — mavzu (bo'sh bo'lsa asosiy yangiliklar), "
+                          "lang — uz/ru/en. 3-5 ta sarlavhani qisqa, ovozda aytishga qulay qilib ayt; "
+                          "ro'yxat belgilarisiz, jumlalar bilan.",
+              {"topic": _str, "lang": {"type": "string", "enum": ["uz", "ru", "en"]},
+               "count": {"type": "integer"}}),
         _tool("get_currency", "O'zbekiston Markaziy banki valyuta kursi.",
               {"codes": {"type": "array", "items": _str, "description": "Masalan ['USD','EUR']"}}),
     ] + (phone_tools() if ctx.on_phone else [])

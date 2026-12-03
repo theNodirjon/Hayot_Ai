@@ -39,10 +39,24 @@ class Reminder(models.Model):
     text = models.CharField("Eslatma", max_length=300)
     due_at = models.DateTimeField("Vaqti")
     done = models.BooleanField("Aytildi", default=False)
+    # Takrorlanish: "" (bir marta), "daily" (har kuni), "weekdays" (du-ju), "weekly" (har hafta)
+    repeat = models.CharField("Takrorlanishi", max_length=10, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["due_at"]
+
+    def next_due(self, now=None):
+        """Takrorlanuvchi eslatmaning keyingi vaqti (hozirdan keyin bo'lgan eng yaqin)."""
+        now = now or timezone.now()
+        step = timedelta(days=7 if self.repeat == "weekly" else 1)
+        due = self.due_at
+        while due <= now:
+            due += step
+            if self.repeat == "weekdays":
+                while timezone.localtime(due).weekday() >= 5:
+                    due += timedelta(days=1)
+        return due
 
     def __str__(self):
         return f"{self.due_at:%Y-%m-%d %H:%M} — {self.text}"
