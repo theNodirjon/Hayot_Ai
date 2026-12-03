@@ -1197,9 +1197,27 @@
             } catch (e) {}
         }
 
+        // Server ovozi bo'lmasa, brauzerning o'z ovozi (tanlangan tilda, imkon bo'lsa erkak) gapiradi
+        function browserSpeak(text) {
+            if (!('speechSynthesis' in window)) { afterReply(); return; }
+            try {
+                speechSynthesis.cancel();
+                const code = HayotLang.speech();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = code;
+                const vs = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(code.slice(0, 2).toLowerCase()));
+                const male = vs.find(v => /male|dmitri|pavel|yuri|guy|david|mark|daniel/i.test(v.name) && !/female/i.test(v.name));
+                const v = male || vs[0];
+                if (v) u.voice = v;
+                u.onstart = () => setState('speaking');
+                u.onend = u.onerror = () => afterReply();
+                speechSynthesis.speak(u);
+            } catch (e) { afterReply(); }
+        }
+
         function speak(text, url) {
             addMsg('hayot', text);
-            if (!url) { afterReply(); return; }
+            if (!url) { browserSpeak(text); return; }
             stopAudio();
             const audio = new Audio(`${url}?t=${Date.now()}`);
             audio.crossOrigin = "anonymous";
@@ -1209,10 +1227,12 @@
                 if (currentAudio === audio) currentAudio = null;
                 afterReply();
             };
+            audio.onerror = () => { if (currentAudio === audio) { currentAudio = null; browserSpeak(text); } };
             audio.play().catch(err => {
                 console.error("Ovoz ijrosida xato:", err);
+                if (currentAudio !== audio) return;
                 currentAudio = null;
-                afterReply("Audio chalinmadi — sahifani bir marta bosib qo'ying.");
+                browserSpeak(text);
             });
         }
 
