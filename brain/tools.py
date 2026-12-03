@@ -98,6 +98,9 @@ def run_remote(ctx, tool, args):
         time.sleep(0.4)
         cmd.refresh_from_db(fields=["status", "result"])
         if cmd.status in (Command.DONE, Command.FAILED):
+            if tool == "battery" and cmd.status == Command.DONE:
+                # Natija qaysi qurilmaniki ekanini aniq bildiramiz (telefon bilan adashmasin)
+                return f"KOMPYUTER ({device.name}) batareyasi: {cmd.result}. Bu telefon batareyasi EMAS."
             return cmd.result
     cmd.status = Command.FAILED
     cmd.result = "Kompyuter javob bermadi."

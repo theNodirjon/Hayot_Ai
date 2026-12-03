@@ -9,18 +9,21 @@ LANGS = {
         "name": "O'zbekcha",
         "prompt": "o'zbek tilida (lotin yozuvida)",
         "voice": "uz-UZ-SardorNeural",   # ayol ovozi: uz-UZ-MadinaNeural
+        "fallback": [],
         "speech": "uz-UZ",
     },
     "ru": {
         "name": "Русский",
         "prompt": "rus tilida (на русском языке)",
         "voice": "ru-RU-DmitryNeural",   # ayol ovozi: ru-RU-SvetlanaNeural
+        "fallback": [],
         "speech": "ru-RU",
     },
     "en": {
         "name": "English",
         "prompt": "ingliz tilida (in English)",
         "voice": "en-US-GuyNeural",      # ayol ovozi: en-US-JennyNeural
+        "fallback": ["en-US-ChristopherNeural", "en-US-EricNeural"],
         "speech": "en-US",
     },
 }

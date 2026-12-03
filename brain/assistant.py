@@ -76,6 +76,10 @@ def build_system(ctx, first_turn=True, lang=DEFAULT_LANG):
                 "Foydalanuvchi 'kompyuterda' desa — kompyuter vositalarini ishlat.\n"
                 "Telefonda ovoz balandligi, musiqa, yorqinlik, chiroq, Wi-Fi va sozlamalarni boshqara olmaysan "
                 "(brauzer bunga ruxsat bermaydi). So'ralsa, rostini qisqa ayt.")
+        here += ("\n'Batareya qancha?' kabi so'rov — TELEFON batareyasi haqida: javobni faqat yuqoridagi "
+                 "telefon ma'lumotidan ber. 'battery' vositasi KOMPYUTER uchun, uni faqat foydalanuvchi "
+                 "'kompyuter batareyasi' desa chaqir; kompyuter natijasini hech qachon telefonniki deb aytma. "
+                 "Telefon batareyasi noma'lum bo'lsa, buni rostini ayt.")
         if c["os"] == "ios":
             here += " iPhone'da ba'zi ilovalar ochilmasligi mumkin."
     else:
@@ -217,6 +221,27 @@ def voice_for(lang: str) -> str:
     return LANGS.get(lang, LANGS[DEFAULT_LANG])["voice"]
 
 
+def voices_for(lang: str) -> list:
+    """Asosiy ovoz ishlamasa, zaxira ovozga o'tiladi (masalan, ru: Dmitriy -> Svetlana)."""
+    info = LANGS.get(lang, LANGS[DEFAULT_LANG])
+    first = voice_for(lang)
+    # Faqat erkak ovozlari. Zaxira bo'lmasa, o'sha ovozni yana bir marta sinaymiz.
+    rest = [v for v in info.get("fallback", []) if v != first]
+    return [first] + (rest or [first])
+
+
+def tts_save(text: str, lang: str, path) -> None:
+    last = None
+    for voice in voices_for(lang):
+        try:
+            asyncio.run(edge_tts.Communicate(text, voice).save(str(path)))
+            return
+        except Exception as e:
+            last = e
+            print(f"TTS ovozi ishlamadi ({voice}):", e)
+    raise last
+
+
 def make_phrase(text: str, lang: str = DEFAULT_LANG) -> str:
     """Doimiy iboralar ("Labbay, eshitaman" kabi) uchun mp3. Bir marta yaratiladi va saqlanadi."""
     folder = Path(settings.MEDIA_ROOT) / "phrases"
@@ -225,7 +250,7 @@ def make_phrase(text: str, lang: str = DEFAULT_LANG) -> str:
     name = hashlib.md5(f"{voice}|{text}".encode()).hexdigest()[:16] + ".mp3"
     path = folder / name
     if not path.exists():
-        asyncio.run(edge_tts.Communicate(text, voice).save(str(path)))
+        tts_save(text, lang, path)
     return f"{settings.MEDIA_URL}phrases/{name}"
 
 
@@ -237,5 +262,5 @@ def make_audio(text: str, lang: str = DEFAULT_LANG) -> str:
         if time.time() - old.stat().st_mtime > 600:
             old.unlink(missing_ok=True)
     name = f"{uuid.uuid4().hex}.mp3"
-    asyncio.run(edge_tts.Communicate(text, voice_for(lang)).save(str(audio_dir / name)))
+    tts_save(text, lang, audio_dir / name)
     return f"{settings.MEDIA_URL}audio/{name}"
