@@ -16,7 +16,8 @@ LANGS = {
         "name": "Русский",
         "prompt": "rus tilida (на русском языке)",
         "voice": "ru-RU-DmitryNeural",   # ayol ovozi: ru-RU-SvetlanaNeural
-        "fallback": [],
+        # Dmitriy serverdan "No audio was received" bersa: ko'p tilli erkak ovozlari rus tilida ham gapiradi
+        "fallback": ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural"],
         "speech": "ru-RU",
     },
     "en": {
