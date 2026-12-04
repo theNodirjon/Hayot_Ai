@@ -40,7 +40,7 @@ class Reminder(models.Model):
     due_at = models.DateTimeField("Vaqti")
     done = models.BooleanField("Aytildi", default=False)
     # Takrorlanish: "" (bir marta), "daily" (har kuni), "weekdays" (du-ju), "weekly" (har hafta)
-    repeat = models.CharField("Takrorlanishi", max_length=10, blank=True, default="")
+    repeat = models.CharField("Takrorlanishi", max_length=60, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -49,6 +49,13 @@ class Reminder(models.Model):
     def next_due(self, now=None):
         """Takrorlanuvchi eslatmaning keyingi vaqti (hozirdan keyin bo'lgan eng yaqin)."""
         now = now or timezone.now()
+        if self.repeat.startswith("pr:"):  # namoz vaqtiga bog'liq: "pr:fajr:Tashkent:10"
+            from .prayer import next_prayer_due, parse_repeat
+            info = parse_repeat(self.repeat)
+            try:
+                return next_prayer_due(info[0], info[1], info[2], after=now)
+            except Exception:
+                return now + timedelta(hours=6)  # internet yo'q bo'lsa, keyinroq qayta uriniladi
         step = timedelta(days=7 if self.repeat == "weekly" else 1)
         due = self.due_at
         while due <= now:

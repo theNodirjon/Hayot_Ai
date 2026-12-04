@@ -262,7 +262,7 @@ def list_reminders(ctx):
         return "Kutilayotgan eslatmalar yo'q."
     return "\n".join(
         f"#{r.id}: {timezone.localtime(r.due_at):%d-%m %H:%M} — {r.text}"
-        + (f" ({_REPEAT_LABEL[r.repeat]})" if r.repeat in _REPEAT_LABEL else "")
+        + (f" ({_REPEAT_LABEL[r.repeat]})" if r.repeat in _REPEAT_LABEL else " (har kuni, namoz vaqtiga qarab)" if r.repeat.startswith("pr:") else "")
         for r in items)
 
 
@@ -354,6 +354,38 @@ def get_news(ctx, topic="", lang="uz", count=5):
     return "Yangiliklar:\n" + "\n".join(f"{i}. {t}" + (f" ({s})" if s else "") for i, (t, s) in enumerate(items, 1))
 
 
+def _prayer_name(key):
+    from .prayer import PRAYERS
+    return PRAYERS[key][0]
+
+
+def get_prayer_times(ctx, city="Tashkent", day=""):
+    from .prayer import PRAYERS, day_times
+    try:
+        d = datetime.strptime(day, "%Y-%m-%d").date() if day else timezone.localdate()
+        t = day_times(city, d)
+    except Exception:
+        return "Namoz vaqtlarini hozir olib bo'lmadi."
+    return f"{city}, {d:%d-%m-%Y}: " + ", ".join(f"{PRAYERS[k][0]} {v}" for k, v in t.items()) + "."
+
+
+def prayer_reminder(ctx, prayer, city="Tashkent", minutes_before=0):
+    """Har kuni namoz vaqtida (yoki oldin) eslatadi."""
+    from .prayer import PRAYERS, next_prayer_due
+    if prayer not in PRAYERS:
+        return "Noma'lum namoz."
+    minutes_before = max(0, min(int(minutes_before or 0), 120))
+    try:
+        due = next_prayer_due(prayer, city, minutes_before)
+    except Exception:
+        return "Namoz vaqtini hozir olib bo'lmadi."
+    name = _prayer_name(prayer)
+    text = (f"{name} namoziga {minutes_before} daqiqa qoldi" if minutes_before else f"{name} namozi vaqti kirdi")
+    Reminder.objects.create(owner=ctx.user, person=ctx.person, text=text, due_at=due,
+                            repeat=f"pr:{prayer}:{city}:{minutes_before}")
+    return f"Har kuni eslataman: {text}. Birinchisi {timezone.localtime(due):%d-%m %H:%M} da."
+
+
 def get_currency(ctx, codes=None):
     wanted = {c.upper() for c in (codes or ["USD", "EUR", "RUB"])}
     data = _get_json("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
@@ -371,7 +403,8 @@ LOCAL_FUNCS = {
     "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact, "list_facts": list_facts,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
-    "get_weather": get_weather, "get_news": get_news, "get_currency": get_currency,
+    "get_weather": get_weather, "get_news": get_news,
+    "get_prayer_times": get_prayer_times, "prayer_reminder": prayer_reminder, "get_currency": get_currency,
 }
 
 
@@ -450,6 +483,13 @@ def build_tools(ctx):
                           "ro'yxat belgilarisiz, jumlalar bilan.",
               {"topic": _str, "lang": {"type": "string", "enum": ["uz", "ru", "en"]},
                "count": {"type": "integer"}}),
+        _tool("get_prayer_times", "Namoz vaqtlari (bomdod, peshin, asr, shom, xufton). Shahar nomi inglizcha "
+                                  "(Tashkent, Samarkand, Bukhara...). day — YYYY-MM-DD, bo'sh bo'lsa bugun.",
+              {"city": _str, "day": _str}),
+        _tool("prayer_reminder", "Har kuni namoz vaqtida eslatadi (vaqt har kuni o'zgarib turadi). "
+                                 "prayer: fajr/sunrise/dhuhr/asr/maghrib/isha; minutes_before — necha daqiqa oldin.",
+              {"prayer": {"type": "string", "enum": ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]},
+               "city": _str, "minutes_before": {"type": "integer"}}, ["prayer"]),
         _tool("get_currency", "O'zbekiston Markaziy banki valyuta kursi.",
               {"codes": {"type": "array", "items": _str, "description": "Masalan ['USD','EUR']"}}),
     ] + (phone_tools() if ctx.on_phone else [])
