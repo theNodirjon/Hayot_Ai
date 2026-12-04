@@ -80,6 +80,10 @@ def build_system(ctx, first_turn=True, lang=DEFAULT_LANG):
                  "telefon ma'lumotidan ber. 'battery' vositasi KOMPYUTER uchun, uni faqat foydalanuvchi "
                  "'kompyuter batareyasi' desa chaqir; kompyuter natijasini hech qachon telefonniki deb aytma. "
                  "Telefon batareyasi noma'lum bo'lsa, buni rostini ayt.")
+        here += ("\nTelefondagi musiqani qidirib ochish uchun phone_play_music ishlat. Telefondagi boshqa ilova "
+                 "musiqasini to'xtatish, keyingisiga o'tkazish yoki ovozini o'zgartirish brauzer orqali MUMKIN EMAS — "
+                 "buni rostini ayt va telefon tugmalaridan foydalanishni maslahat ber. 'media' va 'volume' vositalari "
+                 "faqat KOMPYUTER uchun: ularni foydalanuvchi kompyuterni aytsa chaqir.")
         if c["os"] == "ios":
             here += " iPhone'da ba'zi ilovalar ochilmasligi mumkin."
     else:

@@ -163,6 +163,28 @@ def phone_open_app(ctx, app):
     return _link(ctx, PHONE_APPS[app][0], _app_url(ctx, app), app=True)
 
 
+def phone_play_music(ctx, query, service="youtube_music"):
+    """Telefonda musiqa ilovasini qidiruv natijasi bilan ochadi (qo'shiqni o'zi tanlab bosish kerak)."""
+    q = urllib.parse.quote(query.strip())
+    if not q:
+        return "Nimani qo'yishni so'ra."
+    android = ctx.client["os"] == "android"
+    ios = ctx.client["os"] == "ios"
+    if service == "spotify":
+        title, web = "Spotify", f"https://open.spotify.com/search/{q}"
+        url = (f"intent://search/{q}#Intent;scheme=spotify;package=com.spotify.music;end" if android
+               else f"spotify:search:{q}" if ios else web)
+    elif service == "youtube":
+        title, web = "YouTube", f"https://www.youtube.com/results?search_query={q}"
+        url = (f"intent://www.youtube.com/results?search_query={q}#Intent;scheme=https;"
+               f"package=com.google.android.youtube;end" if android else web)
+    else:
+        title, web = "YouTube Music", f"https://music.youtube.com/search?q={q}"
+        url = (f"intent://music.youtube.com/search?q={q}#Intent;scheme=https;"
+               f"package=com.google.android.apps.youtube.music;end" if android else web)
+    return _link(ctx, f"{title}: {query}", url, app=True)
+
+
 def phone_call(ctx, number):
     num = _clean_number(number)
     if len(num) < 3:
@@ -398,7 +420,7 @@ def get_currency(ctx, codes=None):
 # ======================= AI uchun ro'yxat =======================
 LOCAL_FUNCS = {
     "open_website": open_website, "youtube_search": youtube_search, "google_search": google_search,
-    "phone_open_app": phone_open_app, "phone_call": phone_call, "phone_sms": phone_sms,
+    "phone_open_app": phone_open_app, "phone_call": phone_call, "phone_play_music": phone_play_music, "phone_sms": phone_sms,
     "phone_navigate": phone_navigate,
     "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact, "list_facts": list_facts,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
@@ -501,6 +523,11 @@ def phone_tools():
         _tool("phone_open_app", "Foydalanuvchi TELEFONIDAGI ilovani ochadi.",
               {"app": {"type": "string", "enum": list(PHONE_APPS),
                        "description": "; ".join(f"{k} = {v[0]}" for k, v in PHONE_APPS.items())}}, ["app"]),
+        _tool("phone_play_music", "Telefonda musiqa ilovasida qo'shiq/ijrochi qidiradi va ochadi "
+              "('Spotify'da Shahzoda qo'y'). Ilova qidiruv natijasini ochadi, qo'shiqni foydalanuvchi bosadi — buni ayt. "
+              "Xizmat aytilmasa youtube_music.",
+              {"query": _str, "service": {"type": "string", "enum": ["youtube_music", "spotify", "youtube"]}},
+              ["query"]),
         _tool("phone_call", "Telefondan raqamga qo'ng'iroq qilishni tayyorlaydi (foydalanuvchi "
               "qo'ng'iroq tugmasini o'zi bosadi). Raqamni faqat foydalanuvchi aytsa ishlat, o'ylab topma.",
               {"number": {"type": "string", "description": "Masalan +998901234567"}}, ["number"]),

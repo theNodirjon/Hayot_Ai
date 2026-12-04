@@ -24,6 +24,10 @@ urlpatterns = [
     path("chats/<int:pk>/", views.chat_open, name="chat_open"),
     path("chats/<int:pk>/delete/", views.chat_delete, name="chat_delete"),
 
+    # Namoz vaqtlari
+    path("prayer/", views.prayer_page, name="prayer"),
+    path("prayer/data/", views.prayer_data, name="prayer_data"),
+
     # Xotira
     path("memory/", views.memory, name="memory"),
     path("memory/add/", views.memory_add, name="memory_add"),

@@ -247,6 +247,41 @@ def reset(request):
 
 
 # ======================= Kompyuterni ulash =======================
+# ======================= Namoz vaqtlari =======================
+PRAYER_CITIES = ["Tashkent", "Samarkand", "Bukhara", "Andijan", "Namangan", "Fergana", "Nukus",
+                 "Qarshi", "Termez", "Urgench", "Navoi", "Jizzakh", "Gulistan"]
+
+
+@need_login
+def prayer_page(request):
+    return render(request, "brain/prayer.html", {"cities": PRAYER_CITIES})
+
+
+@need_login
+def prayer_data(request):
+    from django.core.cache import cache
+    from .prayer import day_times
+    city = request.GET.get("city", "Tashkent")
+    if city not in PRAYER_CITIES:
+        city = "Tashkent"
+    out = {}
+    today = timezone.localdate()
+    try:
+        for key, d in (("today", today), ("tomorrow", today + timedelta(days=1))):
+            ck = f"prayer:{city}:{d.isoformat()}"
+            times = cache.get(ck)
+            if times is None:
+                times = day_times(city, d)
+                cache.set(ck, times, 60 * 60 * 24)
+            out[key] = times
+    except Exception as e:
+        print("Namoz vaqti xatosi:", e)
+        return JsonResponse({"error": True}, status=502)
+    out["city"] = city
+    out["date"] = today.isoformat()
+    return JsonResponse(out)
+
+
 # ======================= Xotira =======================
 @need_login
 def memory(request):

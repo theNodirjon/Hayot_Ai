@@ -1,0 +1,87 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Namoz vaqtlari — HAYOT{% endblock %}
+{% block width %}520px{% endblock %}
+{% block style %}
+        .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--input-bg); color: var(--text); font: inherit; margin-bottom: 16px; }
+        .next { border: 1px solid var(--cyan-dim, var(--line)); background: var(--soft); border-radius: 14px; padding: 16px; margin-bottom: 14px; text-align: center; }
+        .next .lbl { color: var(--muted); font-size: 0.85rem; }
+        .next .nm { font-size: 1.3rem; margin: 4px 0; color: var(--cyan); }
+        .next .left { color: var(--muted); font-size: 0.95rem; }
+        .row { display: flex; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+        .row.now { border-color: var(--cyan); background: var(--soft); }
+        .row .t { font-variant-numeric: tabular-nums; font-weight: 500; }
+        .note { color: var(--muted); font-size: 0.8rem; line-height: 1.5; margin-top: 14px; }
+        .err { color: var(--red); margin: 10px 0; }
+{% endblock %}
+{% block content %}
+    <div class="top">
+        <h1>Namoz vaqtlari</h1>
+        <a class="btn ghost small" href="/">← Hayot'ga qaytish</a>
+    </div>
+    <label class="sub" for="city">Shahar</label>
+    <select id="city">
+        {% for c in cities %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+    </select>
+    <div class="next" id="next" hidden>
+        <div class="lbl">Keyingi namoz</div>
+        <div class="nm" id="next-name"></div>
+        <div class="left" id="next-left"></div>
+    </div>
+    <div id="list"></div>
+    <p class="err" id="err" hidden>Vaqtlarni olib bo'lmadi. Keyinroq urinib ko'ring.</p>
+    <p class="note">Vaqtlar Hanafiy mazhabi (Asr) va MWL usuli bo'yicha hisoblanadi; masjid taqvimidan 1–2 daqiqa farq qilishi mumkin.</p>
+    <script>
+    (function () {
+        var NAMES = {fajr: 'Bomdod', sunrise: 'Quyosh chiqishi', dhuhr: 'Peshin', asr: 'Asr', maghrib: 'Shom', isha: 'Xufton'};
+        var CITY_UZ = {Tashkent: 'Toshkent', Samarkand: 'Samarqand', Bukhara: 'Buxoro', Andijan: 'Andijon', Namangan: 'Namangan',
+            Fergana: "Farg'ona", Nukus: 'Nukus', Qarshi: 'Qarshi', Termez: 'Termiz', Urgench: 'Urganch', Navoi: 'Navoiy',
+            Jizzakh: 'Jizzax', Gulistan: 'Guliston'};
+        var sel = document.getElementById('city');
+        var tr = function (s) { return (window.HayotLang && HayotLang.t) ? HayotLang.t(s) : s; };
+        function fillCities() { Array.prototype.forEach.call(sel.options, function (o) { o.textContent = tr(CITY_UZ[o.value] || o.value); }); }
+        fillCities();
+        var saved = null; try { saved = localStorage.getItem('hayot-city'); } catch (e) {}
+        if (saved && CITY_UZ[saved]) sel.value = saved;
+        var data = null, timer = null;
+
+        function toDate(day, hhmm, plus) {
+            var p = hhmm.split(':'), d = new Date();
+            d.setDate(d.getDate() + (plus || 0)); d.setHours(+p[0], +p[1], 0, 0); return d;
+        }
+        function render() {
+            if (!data) return;
+            var now = new Date(), keys = Object.keys(NAMES), list = document.getElementById('list');
+            var nextKey = null, nextAt = null;
+            keys.forEach(function (k) { var at = toDate(0, data.today[k], 0); if (!nextAt && at > now) { nextKey = k; nextAt = at; } });
+            var tomorrow = false;
+            if (!nextAt) { nextKey = 'fajr'; nextAt = toDate(0, data.tomorrow.fajr, 1); tomorrow = true; }
+            list.innerHTML = '';
+            keys.forEach(function (k) {
+                var r = document.createElement('div'); r.className = 'row' + (k === nextKey && !tomorrow ? ' now' : '');
+                var a = document.createElement('span'); a.textContent = tr(NAMES[k]);
+                var b = document.createElement('span'); b.className = 't'; b.textContent = data.today[k];
+                r.appendChild(a); r.appendChild(b); list.appendChild(r);
+            });
+            var mins = Math.max(0, Math.round((nextAt - now) / 60000)), h = Math.floor(mins / 60), m = mins % 60;
+            document.getElementById('next-name').textContent = tr(NAMES[nextKey]) + (tomorrow ? ' (' + tr('ertaga') + ')' : '') + ' — ' + (tomorrow ? data.tomorrow.fajr : data.today[nextKey]);
+            var lang = (window.HayotLang && HayotLang.get) ? HayotLang.get() : 'uz';
+            var U = {uz: ['soat', 'daqiqa', 'qoldi'], ru: ['ч', 'мин', 'осталось'], en: ['h', 'min', 'left']}[lang] || ['soat', 'daqiqa', 'qoldi'];
+            document.getElementById('next-left').textContent = (h ? h + ' ' + U[0] + ' ' : '') + m + ' ' + U[1] + (lang === 'en' ? ' ' : ' ') + U[2];
+            document.getElementById('next').hidden = false;
+        }
+        function load() {
+            var city = sel.value;
+            try { localStorage.setItem('hayot-city', city); } catch (e) {}
+            fetch('/prayer/data/?city=' + encodeURIComponent(city), {credentials: 'same-origin'})
+                .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+                .then(function (j) { data = j; document.getElementById('err').hidden = true; render(); })
+                .catch(function () { document.getElementById('err').hidden = false; });
+        }
+        document.addEventListener('hayot-lang', function () { fillCities(); render(); });
+        sel.addEventListener('change', load);
+        clearInterval(timer); timer = setInterval(render, 30000);
+        load();
+    })();
+    </script>
+{% endblock %}
