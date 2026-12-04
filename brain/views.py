@@ -276,7 +276,7 @@ def prayer_data(request):
             out[key] = times
     except Exception as e:
         print("Namoz vaqti xatosi:", e)
-        return JsonResponse({"error": True}, status=502)
+        return JsonResponse({"error": True, "detail": str(e)[:300]}, status=502)
     out["city"] = city
     out["date"] = today.isoformat()
     return JsonResponse(out)

@@ -74,9 +74,13 @@
             var city = sel.value;
             try { localStorage.setItem('hayot-city', city); } catch (e) {}
             fetch('/prayer/data/?city=' + encodeURIComponent(city), {credentials: 'same-origin'})
-                .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+                .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw j; }); return r.json(); })
                 .then(function (j) { data = j; document.getElementById('err').hidden = true; render(); })
-                .catch(function () { document.getElementById('err').hidden = false; });
+                .catch(function (e) {
+                    var el = document.getElementById('err'); el.hidden = false;
+                    var d = el.querySelector('small'); if (!d) { d = document.createElement('small'); d.style.display = 'block'; d.style.opacity = '.7'; el.appendChild(d); }
+                    d.textContent = (e && e.detail) ? e.detail : '';
+                });
         }
         document.addEventListener('hayot-lang', function () { fillCities(); render(); });
         sel.addEventListener('change', load);
