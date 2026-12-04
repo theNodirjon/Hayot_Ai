@@ -265,6 +265,8 @@ def _clean_filename(name):
 
 def _purge_old_files():
     old = SharedFile.objects.filter(created_at__lt=timezone.now() - timedelta(hours=SharedFile.KEEP_HOURS))
+    # Ekran suratlari (maxfiy bo'lishi mumkin) 1 soatdan keyin o'chadi
+    old = old | SharedFile.objects.filter(source="screen", created_at__lt=timezone.now() - timedelta(hours=1))
     for f in old:
         f.delete_file()
     old.delete()
@@ -332,11 +334,12 @@ def agent_upload(request):
     device = _device_from_request(request)
     if not device:
         return JsonResponse({"xato": "Kalit noto'g'ri"}, status=401)
-    if not device.allows("upload_file"):
+    screen = request.headers.get("X-Kind") == "screen"
+    if not device.allows("look_screen" if screen else "upload_file"):
         return JsonResponse({"xato": "Ruxsat yo'q"}, status=403)
     name = _clean_filename(urllib.parse.unquote(request.headers.get("X-Filename", "")))
     _purge_old_files()
-    sf = SharedFile(owner=device.owner, name=name, stored=secrets.token_hex(16), source="pc")
+    sf = SharedFile(owner=device.owner, name=name, stored=secrets.token_hex(16), source="screen" if screen else "pc")
     total = 0
     with open(sf.path, "wb") as out:
         while True:

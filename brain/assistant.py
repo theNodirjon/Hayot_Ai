@@ -80,6 +80,8 @@ def build_system(ctx, first_turn=True, lang=DEFAULT_LANG):
                  "telefon ma'lumotidan ber. 'battery' vositasi KOMPYUTER uchun, uni faqat foydalanuvchi "
                  "'kompyuter batareyasi' desa chaqir; kompyuter natijasini hech qachon telefonniki deb aytma. "
                  "Telefon batareyasi noma'lum bo'lsa, buni rostini ayt.")
+        here += ("\nTelefon ekranini ko'ra olmaysan. 'Ekranimda nima bor?' desa: skrinshot olib 📎 tugmasi bilan, "
+                 "yoki 📷 tugmasi bilan suratga olib yuborishni ayt. KOMPYUTER ekrani haqida so'ralsa — look_at_screen.")
         here += ("\nTelefondagi musiqani qidirib ochish uchun phone_play_music ishlat. Telefondagi boshqa ilova "
                  "musiqasini to'xtatish, keyingisiga o'tkazish yoki ovozini o'zgartirish brauzer orqali MUMKIN EMAS — "
                  "buni rostini ayt va telefon tugmalaridan foydalanishni maslahat ber. 'media' va 'volume' vositalari "
@@ -215,7 +217,15 @@ def run_agent(request, savol: str, variantlar=None, lang=DEFAULT_LANG, file_ids=
                 except Exception as e:
                     out = f"Xato: {e}"
                 print(f"[TOOL] {block.name}({block.input}) -> {out}")
-                results.append({"type": "tool_result", "tool_use_id": block.id, "content": str(out)})
+                content_out = str(out)
+                fid = getattr(out, "file_id", None)
+                if fid:   # vosita rasm qaytardi (masalan, ekran surati): AI uni ko'ra oladi
+                    from .files import describe_file
+                    from .models import SharedFile
+                    sf = SharedFile.objects.filter(owner=request.user, id=fid).first()
+                    if sf:
+                        content_out = [{"type": "text", "text": str(out)}, describe_file(sf)[-1]]
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": content_out})
             messages.append({"role": "user", "content": results})
             continue
 

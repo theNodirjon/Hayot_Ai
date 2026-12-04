@@ -408,6 +408,22 @@ def prayer_reminder(ctx, prayer, city="Tashkent", minutes_before=0):
     return f"Har kuni eslataman: {text}. Birinchisi {timezone.localtime(due):%d-%m %H:%M} da."
 
 
+class ImageResult(str):
+    """Vosita natijasi: matn + AI ko'rishi kerak bo'lgan rasm (SharedFile id)."""
+    file_id = None
+
+
+def look_at_screen(ctx):
+    """Kompyuter ekranining hozirgi holatini oladi; Hayot uni ko'rib tahlil qiladi."""
+    r = run_remote(ctx, "look_screen", {}, timeout=40)
+    if isinstance(r, str) and r.startswith("FILE:"):
+        file_id = r[5:].partition("|")[0]
+        out = ImageResult("Kompyuter ekranining hozirgi surati ilova qilindi. Uni ko'rib, foydalanuvchi so'raganiga javob ber.")
+        out.file_id = int(file_id)
+        return out
+    return r
+
+
 def send_file_to_pc(ctx, file_id=None):
     """Foydalanuvchi chatga biriktirgan faylni kompyuteriga (Yuklamalar\\Hayot) jo'natadi."""
     qs = SharedFile.objects.filter(owner=ctx.user, source="chat")
@@ -445,7 +461,7 @@ LOCAL_FUNCS = {
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
     "get_weather": get_weather, "get_news": get_news, "send_file_from_pc": send_file_from_pc,
-    "send_file_to_pc": send_file_to_pc,
+    "send_file_to_pc": send_file_to_pc, "look_at_screen": look_at_screen,
     "get_prayer_times": get_prayer_times, "prayer_reminder": prayer_reminder, "get_currency": get_currency,
 }
 
@@ -532,6 +548,8 @@ def build_tools(ctx):
                                  "prayer: fajr/sunrise/dhuhr/asr/maghrib/isha; minutes_before — necha daqiqa oldin.",
               {"prayer": {"type": "string", "enum": ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]},
                "city": _str, "minutes_before": {"type": "integer"}}, ["prayer"]),
+        _tool("look_at_screen", "KOMPYUTER ekraniga qaraydi va hozir nima ko'rinayotganini ko'radi ('ekranimda nima bor', "
+                                "'mana bu xatoni tushuntir', 'shu jadvalni tekshir'). Telefon ekranini ko'ra olmaydi."),
         _tool("send_file_to_pc", "Foydalanuvchi chatga biriktirgan faylni uning KOMPYUTERIGA jo'natadi. Faqat "
                                  "'kompyuterga yubor/saqla' deganda chaqir. file_id — faylning id raqami "
                                  "(aytilmasa, eng oxirgisi).",

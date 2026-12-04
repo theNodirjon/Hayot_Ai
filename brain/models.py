@@ -82,6 +82,7 @@ PERMISSIONS = [
     ("screenshot", "Skrinshot olish", ["screenshot"], True),
     ("battery", "Batareya holatini ko'rish", ["battery"], True),
     ("files", "Fayl qabul qilish va yuborish", ["receive_file", "upload_file"], False),
+    ("screen_view", "Ekranni Hayot'ga ko'rsatish (Hayot ekranda nima borligini ko'rib tushuntiradi)", ["look_screen"], False),
     ("power", "Qulflash, uxlatish, o'chirish va qayta yoqish", ["power_action"], False),
 ]
 PERMISSION_KEYS = [p[0] for p in PERMISSIONS]

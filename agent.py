@@ -428,6 +428,29 @@ def find_file(query):
     return best
 
 
+def look_screen():
+    """Ekranning hozirgi suratini (diskka yozmasdan) serverga yuboradi; Hayot uni ko'radi."""
+    try:
+        from PIL import ImageGrab
+    except ImportError:
+        return False, "Ekranni olish uchun kompyuterda Pillow o'rnatilmagan."
+    import io
+    try:
+        img = ImageGrab.grab(all_screens=True).convert("RGB")
+    except Exception as e:
+        return False, f"Ekranni olib bo'lmadi: {e}"
+    img.thumbnail((1600, 1600))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=80)
+    req = urllib.request.Request(
+        SHARE["server"].rstrip("/") + "/agent/upload/", data=buf.getvalue(), method="POST",
+        headers={"Authorization": f"Token {SHARE['token']}", "User-Agent": "HayotAgent/1.3",
+                 "Content-Type": "application/octet-stream", "X-Filename": "ekran.jpg", "X-Kind": "screen"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return True, f"FILE:{data['id']}|{data['name']}"
+
+
 def upload_file(query):
     """Kompyuterdan faylni topib, serverga yuboradi (telefon yuklab olishi uchun)."""
     p = find_file(query)
@@ -485,7 +508,7 @@ COMMANDS = {
     "open_app": open_app, "close_app": close_app, "volume": volume, "media": media,
     "brightness": brightness, "screenshot": screenshot, "battery": battery,
     "power_action": power_action, "duck": duck,
-    "receive_file": receive_file, "upload_file": upload_file,
+    "receive_file": receive_file, "upload_file": upload_file, "look_screen": look_screen,
 }
 
 

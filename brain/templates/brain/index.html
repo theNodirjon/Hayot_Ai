@@ -574,6 +574,7 @@
 
         .composer input:focus { border-color: var(--cyan); }
 
+        .icon-btn[hidden] { display: none; }
         .attach-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 18px 0; border-top: 1px solid var(--line); }
         .attach-bar[hidden] { display: none; }
         .att-chip { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 4px; border: 1px solid var(--line);
@@ -714,6 +715,8 @@
             .attach-bar { padding: 8px 12px 0; }
             .composer { padding: 10px 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
             .composer input { font-size: 16px; }   /* iPhone'da kattalashib ketmasligi uchun */
+            .composer { gap: 7px; }
+            .composer .icon-btn { width: 40px; height: 40px; border-radius: 11px; }
         }
 
         /* Klaviatura ochilganda (past ekran) robotni yashiramiz — xabarlar ko'proq ko'rinsin */
@@ -929,6 +932,10 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
                 </button>
                 <input type="file" id="file-input" multiple hidden>
+                <button class="icon-btn" id="cam-btn" type="button" hidden aria-label="Suratga olish" title="Suratga olish">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                </button>
+                <input type="file" id="cam-input" accept="image/*" capture="environment" hidden>
                 <input type="text" id="text-input" placeholder="Buyruq yozing yoki mikrofonni bosing..." autocomplete="off">
                 <button class="icon-btn primary" type="submit" aria-label="Yuborish">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -1048,11 +1055,14 @@
             } catch (e) { addMsg('system', t("Faylni yuborib bo'lmadi.")); }
         }
         (function () {
-            const btn = $('attach-btn'), fi = $('file-input');
+            const btn = $('attach-btn'), fi = $('file-input'), cbtn = $('cam-btn'), ci = $('cam-input');
             btn.onclick = () => fi.click();
-            fi.onchange = async () => {
-                const list = Array.from(fi.files || []);
-                fi.value = '';
+            // Kamera tugmasi faqat telefon/planshetda ko'rinadi
+            const touchDev = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+            if (touchDev) { cbtn.hidden = false; cbtn.onclick = () => ci.click(); }
+            ci.onchange = () => { addFiles(Array.from(ci.files || [])); ci.value = ''; };
+            fi.onchange = () => { addFiles(Array.from(fi.files || [])); fi.value = ''; };
+            async function addFiles(list) {
                 for (const f of list) {
                     if (pending.length >= MAX_FILES) { addMsg('system', t("Bir vaqtda ko'pi bilan 4 ta fayl.")); break; }
                     if (f.size > 25 * 1024 * 1024) { addMsg('system', t("Fayl juda katta (eng ko'pi 25 MB).")); continue; }
@@ -1071,7 +1081,7 @@
                     }
                     renderBar();
                 }
-            };
+            }
         })();
 
         // Salomlashuv xabari: til almashsa (hali hech narsa yozilmagan bo'lsa), yangi tilda qayta chiqadi
