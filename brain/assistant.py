@@ -307,5 +307,6 @@ def make_audio(text: str, lang: str = DEFAULT_LANG) -> str:
         if time.time() - old.stat().st_mtime > 600:
             old.unlink(missing_ok=True)
     name = f"{uuid.uuid4().hex}.mp3"
-    tts_save(text, lang, audio_dir / name)
+    from .speech import speakable
+    tts_save(speakable(text, lang), lang, audio_dir / name)   # raqamlar so'zga aylantiriladi
     return f"{settings.MEDIA_URL}audio/{name}"
