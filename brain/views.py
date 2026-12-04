@@ -1,5 +1,8 @@
 import json
+import os
+import secrets
 import time
+import urllib.parse
 from datetime import timedelta
 
 from django import forms
@@ -10,7 +13,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.views import LoginView
 import re
 
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -21,7 +24,8 @@ from .assistant import make_audio, make_phrase, run_agent
 from .i18n import ADDRESS, LANGS, PHRASES, REMINDER, get_lang
 import random
 
-from .models import PERMISSIONS, Command, Conversation, Device, Fact, PairRequest, Person, Reminder, clean_permissions
+from .models import (PERMISSIONS, Command, Conversation, Device, Fact, PairRequest, Person, Reminder,
+                     SharedFile, clean_permissions)
 from .tools import Ctx
 
 need_login = login_required(login_url="/login/")
@@ -122,7 +126,12 @@ def ask(request):
         variantlar = []
 
     try:
-        javob, havolalar = run_agent(request, savol, variantlar, lang)
+        file_ids = [int(x) for x in request.GET.get("files", "").split(",") if x.strip().isdigit()][:4]
+    except ValueError:
+        file_ids = []
+
+    try:
+        javob, havolalar = run_agent(request, savol, variantlar, lang, file_ids)
     except Exception as e:
         print("AI xatosi:", e)
         return JsonResponse({"xato": "AI bilan bog'lanishda xato yuz berdi. Birozdan keyin qayta urinib ko'ring."})
@@ -247,6 +256,104 @@ def reset(request):
 
 
 # ======================= Kompyuterni ulash =======================
+# ======================= Fayl almashish (telefon <-> kompyuter) =======================
+def _clean_filename(name):
+    name = os.path.basename(str(name or "").replace("\\", "/")).strip().strip(".")
+    name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", name)[:150]
+    return name or "fayl"
+
+
+def _purge_old_files():
+    old = SharedFile.objects.filter(created_at__lt=timezone.now() - timedelta(hours=SharedFile.KEEP_HOURS))
+    for f in old:
+        f.delete_file()
+    old.delete()
+
+
+@need_login
+@require_POST
+def file_upload(request):
+    """Chatga fayl biriktirish (telefon yoki kompyuterdan). Kompyuter ulangan bo'lishi shart emas."""
+    from .files import kind_of
+    up = request.FILES.get("file")
+    if not up:
+        return JsonResponse({"ok": False, "msg": "Faylni yuborib bo'lmadi."})
+    if up.size > SharedFile.MAX_BYTES:
+        return JsonResponse({"ok": False, "msg": "Fayl juda katta (eng ko'pi 25 MB)."})
+    _purge_old_files()
+    name = _clean_filename(up.name)
+    sf = SharedFile(owner=request.user, name=name, stored=secrets.token_hex(16), size=up.size, source="chat")
+    with open(sf.path, "wb") as out:
+        for chunk in up.chunks():
+            out.write(chunk)
+    sf.save()
+    return JsonResponse({"ok": True, "id": sf.id, "name": name, "kind": kind_of(name)})
+
+
+@need_login
+@require_POST
+def file_to_pc(request, pk):
+    """Biriktirilgan faylni ulangan kompyuterga (Yuklamalar\\Hayot) jo'natish."""
+    sf = get_object_or_404(SharedFile, pk=pk, owner=request.user)
+    device = Ctx(request).device
+    if not device:
+        return JsonResponse({"ok": False, "msg": "Kompyuter ulanmagan. Avval \"Qurilmalar\" bo'limida ulang."})
+    if not device.allows("receive_file"):
+        return JsonResponse({"ok": False, "msg": "Bu kompyuterda fayl qabul qilish ruxsati o'chirilgan. "
+                                                 "\"Qurilmalar\" sahifasida yoqing."})
+    Command.objects.create(device=device, tool="receive_file",
+                           args={"file_id": sf.id, "name": sf.name, "path": f"/agent/file/{sf.id}/"})
+    return JsonResponse({"ok": True, "msg": "Fayl kompyuterga yuborilmoqda: {name}", "name": sf.name})
+
+
+@need_login
+def file_download(request, pk):
+    sf = get_object_or_404(SharedFile, pk=pk, owner=request.user)
+    if not sf.path.exists():
+        raise Http404()
+    return FileResponse(open(sf.path, "rb"), as_attachment=True, filename=sf.name)
+
+
+def agent_file_get(request, pk):
+    """Kompyuter dasturi (agent) o'ziga yuborilgan faylni yuklab oladi."""
+    device = _device_from_request(request)
+    if not device:
+        return JsonResponse({"xato": "Kalit noto'g'ri"}, status=401)
+    sf = get_object_or_404(SharedFile, pk=pk, owner=device.owner)
+    if not sf.path.exists():
+        raise Http404()
+    return FileResponse(open(sf.path, "rb"), as_attachment=True, filename=sf.name)
+
+
+@csrf_exempt
+@require_POST
+def agent_upload(request):
+    """Kompyuter dasturi fayl yuboradi (foydalanuvchi telefoni uchun). Fayl nomi X-Filename sarlavhasida."""
+    device = _device_from_request(request)
+    if not device:
+        return JsonResponse({"xato": "Kalit noto'g'ri"}, status=401)
+    if not device.allows("upload_file"):
+        return JsonResponse({"xato": "Ruxsat yo'q"}, status=403)
+    name = _clean_filename(urllib.parse.unquote(request.headers.get("X-Filename", "")))
+    _purge_old_files()
+    sf = SharedFile(owner=device.owner, name=name, stored=secrets.token_hex(16), source="pc")
+    total = 0
+    with open(sf.path, "wb") as out:
+        while True:
+            chunk = request.read(1024 * 256)   # request.body o'rniga bo'laklab o'qiladi (xotirani tejaydi)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > SharedFile.MAX_BYTES:
+                out.close()
+                sf.delete_file()
+                return JsonResponse({"xato": "Fayl juda katta"}, status=413)
+            out.write(chunk)
+    sf.size = total
+    sf.save()
+    return JsonResponse({"id": sf.id, "name": sf.name})
+
+
 # ======================= Namoz vaqtlari =======================
 PRAYER_CITIES = ["Tashkent", "Samarkand", "Bukhara", "Andijan", "Namangan", "Fergana", "Nukus",
                  "Qarshi", "Termez", "Urgench", "Navoi", "Jizzakh", "Gulistan"]

@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 from django.utils import timezone
 
-from .models import PERMISSION_LABEL, TOOL_PERMISSION, Command, Device, Fact, Person, Reminder
+from .models import PERMISSION_LABEL, TOOL_PERMISSION, Command, Device, Fact, Person, Reminder, SharedFile
 
 
 def parse_client(raw):
@@ -82,7 +82,7 @@ REMOTE_TOOLS = {"open_app", "close_app", "volume", "media", "brightness",
 REMOTE_TIMEOUT = 20  # soniya: kompyuter shu vaqt ichida javob bermasa — xato
 
 
-def run_remote(ctx, tool, args):
+def run_remote(ctx, tool, args, timeout=None):
     """Buyruqni foydalanuvchi kompyuteriga yuboradi va natijani kutadi."""
     device = ctx.device
     if not device:
@@ -93,7 +93,7 @@ def run_remote(ctx, tool, args):
         return (f"Foydalanuvchi bu kompyuterda '{label}' ruxsatini o'chirib qo'ygan, shuning uchun "
                 f"bajarmadim. Uni saytdagi 'Qurilmalar' sahifasida yoqishi mumkin.")
     cmd = Command.objects.create(device=device, tool=tool, args=args)
-    deadline = time.time() + REMOTE_TIMEOUT
+    deadline = time.time() + (timeout or REMOTE_TIMEOUT)
     while time.time() < deadline:
         time.sleep(0.4)
         cmd.refresh_from_db(fields=["status", "result"])
@@ -408,6 +408,25 @@ def prayer_reminder(ctx, prayer, city="Tashkent", minutes_before=0):
     return f"Har kuni eslataman: {text}. Birinchisi {timezone.localtime(due):%d-%m %H:%M} da."
 
 
+def send_file_to_pc(ctx, file_id=None):
+    """Foydalanuvchi chatga biriktirgan faylni kompyuteriga (Yuklamalar\\Hayot) jo'natadi."""
+    qs = SharedFile.objects.filter(owner=ctx.user, source="chat")
+    sf = qs.filter(id=file_id).first() if file_id else qs.first()
+    if not sf or not sf.path.exists():
+        return "Yuborilgan fayl topilmadi (u 48 soatdan keyin o'chadi)."
+    return run_remote(ctx, "receive_file", {"file_id": sf.id, "name": sf.name, "path": f"/agent/file/{sf.id}/"},
+                      timeout=45)
+
+
+def send_file_from_pc(ctx, query):
+    """Kompyuterdan faylni topib, serverga yuklatadi va yuklab olish havolasini beradi."""
+    r = run_remote(ctx, "upload_file", {"query": query}, timeout=70)
+    if isinstance(r, str) and r.startswith("FILE:"):
+        file_id, _, name = r[5:].partition("|")
+        return _link(ctx, name, f"/files/{file_id}/")
+    return r
+
+
 def get_currency(ctx, codes=None):
     wanted = {c.upper() for c in (codes or ["USD", "EUR", "RUB"])}
     data = _get_json("https://cbu.uz/uz/arkhiv-kursov-valyut/json/")
@@ -425,7 +444,8 @@ LOCAL_FUNCS = {
     "set_user_name": set_user_name, "remember_fact": remember_fact, "forget_fact": forget_fact, "list_facts": list_facts,
     "add_reminder": add_reminder, "list_reminders": list_reminders,
     "cancel_reminder": cancel_reminder, "get_time": get_time,
-    "get_weather": get_weather, "get_news": get_news,
+    "get_weather": get_weather, "get_news": get_news, "send_file_from_pc": send_file_from_pc,
+    "send_file_to_pc": send_file_to_pc,
     "get_prayer_times": get_prayer_times, "prayer_reminder": prayer_reminder, "get_currency": get_currency,
 }
 
@@ -512,6 +532,15 @@ def build_tools(ctx):
                                  "prayer: fajr/sunrise/dhuhr/asr/maghrib/isha; minutes_before — necha daqiqa oldin.",
               {"prayer": {"type": "string", "enum": ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]},
                "city": _str, "minutes_before": {"type": "integer"}}, ["prayer"]),
+        _tool("send_file_to_pc", "Foydalanuvchi chatga biriktirgan faylni uning KOMPYUTERIGA jo'natadi. Faqat "
+                                 "'kompyuterga yubor/saqla' deganda chaqir. file_id — faylning id raqami "
+                                 "(aytilmasa, eng oxirgisi).",
+              {"file_id": {"type": "integer"}}),
+        _tool("send_file_from_pc", "Foydalanuvchi kompyuteridagi faylni (Ish stoli, Hujjatlar, Yuklamalar, Rasmlar) "
+                                   "topib, unga yuklab olish havolasi sifatida yuboradi. query — fayl nomidagi "
+                                   "kalit so'zlar (masalan 'hisobot', 'skrinshot', 'pasport'). Eng yangisi tanlanadi. "
+                                   "Natijada havola ekranda chiqadi — buni qisqa ayt.",
+              {"query": _str}, ["query"]),
         _tool("get_currency", "O'zbekiston Markaziy banki valyuta kursi.",
               {"codes": {"type": "array", "items": _str, "description": "Masalan ['USD','EUR']"}}),
     ] + (phone_tools() if ctx.on_phone else [])

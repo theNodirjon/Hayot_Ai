@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime
@@ -355,6 +356,95 @@ def screenshot():
     return True, f"Skrinshot saqlandi: Rasmlar\\Hayot\\{path.name}"
 
 
+# ======================= Fayl almashish =======================
+SHARE = {"server": "", "token": ""}      # run() to'ldiradi
+MAX_FILE = 25 * 1024 * 1024
+SKIP_DIRS = {"node_modules", "appdata", "venv", ".venv", "__pycache__", "site-packages", "$recycle.bin"}
+
+
+def _unique(path):
+    if not path.exists():
+        return path
+    for i in range(2, 1000):
+        cand = path.with_name(f"{path.stem} ({i}){path.suffix}")
+        if not cand.exists():
+            return cand
+    return path
+
+
+def receive_file(file_id, name, path):
+    """Telefondan yuborilgan faylni Yuklamalar\\Hayot papkasiga saqlaydi."""
+    folder = Path.home() / "Downloads" / "Hayot"
+    folder.mkdir(parents=True, exist_ok=True)
+    safe = "".join(c if c not in '<>:"/\\|?*' else "_" for c in str(name))[:150] or "fayl"
+    target = _unique(folder / safe)
+    req = urllib.request.Request(SHARE["server"].rstrip("/") + path,
+                                 headers={"Authorization": f"Token {SHARE['token']}", "User-Agent": "HayotAgent/1.2"})
+    with urllib.request.urlopen(req, timeout=60) as r, open(target, "wb") as out:
+        while True:
+            chunk = r.read(256 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+    log.info("Telefondan fayl keldi: %s", target)
+    return True, f"Fayl saqlandi: Yuklamalar\\Hayot\\{target.name}"
+
+
+def _search_roots():
+    home = Path.home()
+    roots = []
+    for base in (home, home / "OneDrive"):
+        for sub in ("Desktop", "Documents", "Downloads", "Pictures"):
+            p = base / sub
+            if p.is_dir() and p not in roots:
+                roots.append(p)
+    return roots
+
+
+def find_file(query):
+    """Nomida barcha so'zlar bor eng yangi fayl (Ish stoli, Hujjatlar, Yuklamalar, Rasmlar ichida)."""
+    words = [w for w in str(query).lower().split() if w]
+    if not words:
+        return None
+    best, best_time, seen = None, 0, 0
+    for root in _search_roots():
+        base_depth = len(root.parts)
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d.lower() not in SKIP_DIRS
+                           and len(Path(dirpath).parts) - base_depth < 4]
+            for fn in filenames:
+                seen += 1
+                if seen > 30000:
+                    return best
+                low = fn.lower()
+                if all(w in low for w in words):
+                    p = Path(dirpath) / fn
+                    try:
+                        m = p.stat().st_mtime
+                    except OSError:
+                        continue
+                    if m > best_time:
+                        best, best_time = p, m
+    return best
+
+
+def upload_file(query):
+    """Kompyuterdan faylni topib, serverga yuboradi (telefon yuklab olishi uchun)."""
+    p = find_file(query)
+    if not p:
+        return False, f"'{query}' bo'yicha fayl topilmadi (Ish stoli, Hujjatlar, Yuklamalar, Rasmlar)."
+    size = p.stat().st_size
+    if size > MAX_FILE:
+        return False, f"'{p.name}' juda katta ({size // (1024 * 1024)} MB). Eng ko'pi 25 MB."
+    req = urllib.request.Request(
+        SHARE["server"].rstrip("/") + "/agent/upload/", data=p.read_bytes(), method="POST",
+        headers={"Authorization": f"Token {SHARE['token']}", "User-Agent": "HayotAgent/1.2",
+                 "Content-Type": "application/octet-stream", "X-Filename": urllib.parse.quote(p.name)})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return True, f"FILE:{data['id']}|{data['name']}"
+
+
 class _PowerStatus(ctypes.Structure):
     _fields_ = [("ACLineStatus", ctypes.c_byte), ("BatteryFlag", ctypes.c_byte),
                 ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_byte),
@@ -395,6 +485,7 @@ COMMANDS = {
     "open_app": open_app, "close_app": close_app, "volume": volume, "media": media,
     "brightness": brightness, "screenshot": screenshot, "battery": battery,
     "power_action": power_action, "duck": duck,
+    "receive_file": receive_file, "upload_file": upload_file,
 }
 
 
@@ -446,6 +537,7 @@ def request(server, token, path, body=None):
 
 def run(server, token):
     log.info("Hayot yordamchi dasturi ishga tushdi. Server: %s", server)
+    SHARE["server"], SHARE["token"] = server, token
     last_apps = 0.0
     delay = POLL_EVERY
     connected = False

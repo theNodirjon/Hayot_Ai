@@ -10,3 +10,4 @@ agent.log
 .idea/
 build/
 *.spec
+shared/

@@ -81,6 +81,7 @@ PERMISSIONS = [
     ("brightness", "Ekran yorqinligini o'zgartirish", ["brightness"], True),
     ("screenshot", "Skrinshot olish", ["screenshot"], True),
     ("battery", "Batareya holatini ko'rish", ["battery"], True),
+    ("files", "Fayl qabul qilish va yuborish", ["receive_file", "upload_file"], False),
     ("power", "Qulflash, uxlatish, o'chirish va qayta yoqish", ["power_action"], False),
 ]
 PERMISSION_KEYS = [p[0] for p in PERMISSIONS]
@@ -148,6 +149,41 @@ class Command(models.Model):
 
     def __str__(self):
         return f"{self.tool} ({self.status})"
+
+
+class SharedFile(models.Model):
+    """Telefon va kompyuter orasida o'tadigan fayl. Serverda vaqtincha (48 soat) saqlanadi."""
+    MAX_BYTES = 25 * 1024 * 1024
+    KEEP_HOURS = 48
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shared_files")
+    name = models.CharField("Fayl nomi", max_length=200)
+    stored = models.CharField(max_length=64)          # diskdagi nomi (tasodifiy)
+    size = models.BigIntegerField(default=0)
+    source = models.CharField(max_length=10, default="phone")   # phone | pc
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @staticmethod
+    def folder():
+        d = settings.BASE_DIR / "shared"      # /media/ dan tashqarida: ochiq berilmaydi
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    @property
+    def path(self):
+        return self.folder() / self.stored
+
+    def delete_file(self):
+        try:
+            self.path.unlink()
+        except OSError:
+            pass
+
+    def __str__(self):
+        return f"{self.name} ({self.source})"
 
 
 def _pair_code():

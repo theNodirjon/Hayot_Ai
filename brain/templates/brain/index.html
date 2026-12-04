@@ -574,6 +574,19 @@
 
         .composer input:focus { border-color: var(--cyan); }
 
+        .attach-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 18px 0; border-top: 1px solid var(--line); }
+        .attach-bar[hidden] { display: none; }
+        .att-chip { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 4px; border: 1px solid var(--line);
+            border-radius: 10px; background: var(--soft); font-size: 0.82rem; }
+        .att-chip.loading { opacity: 0.6; }
+        .att-chip img { width: 34px; height: 34px; object-fit: cover; border-radius: 7px; }
+        .att-ic { width: 34px; text-align: center; font-size: 1.2rem; }
+        .att-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .att-btn { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 0.95rem; padding: 4px; border-radius: 6px; }
+        .att-btn:hover { background: var(--soft-2, var(--soft)); color: var(--text); }
+        .att-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .att-row img { max-width: 160px; max-height: 120px; border-radius: 10px; object-fit: cover; }
+        .att-row span { font-size: 0.85rem; opacity: 0.85; }
         .icon-btn {
             flex: none;
             width: 46px;
@@ -698,6 +711,7 @@
             }
             .chips::-webkit-scrollbar { display: none; }
             .chip { flex: none; }
+            .attach-bar { padding: 8px 12px 0; }
             .composer { padding: 10px 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
             .composer input { font-size: 16px; }   /* iPhone'da kattalashib ketmasligi uchun */
         }
@@ -905,10 +919,16 @@
                 <button class="chip" type="button">Bugungi yangiliklar</button>
             </div>
 
+            <div class="attach-bar" id="attach-bar" hidden></div>
+
             <form class="composer" id="composer">
                 <button class="icon-btn" id="mic-btn" type="button" aria-label="Gapirish">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
                 </button>
+                <button class="icon-btn" id="attach-btn" type="button" aria-label="Fayl biriktirish" title="Fayl biriktirish (rasm, PDF, hujjat...)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
+                </button>
+                <input type="file" id="file-input" multiple hidden>
                 <input type="text" id="text-input" placeholder="Buyruq yozing yoki mikrofonni bosing..." autocomplete="off">
                 <button class="icon-btn primary" type="submit" aria-label="Yuborish">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -986,7 +1006,73 @@
             div.append(text);
             logEl.append(div);
             logEl.scrollTop = logEl.scrollHeight;
+            return div;
         }
+
+        // ---------- Fayl biriktirish (rasm, PDF, hujjat...) ----------
+        // Fayl Hayot'ga tahlil uchun yuboriladi. Kompyuterga jo'natish alohida tugma orqali.
+        const pending = [];          // [{id, name, kind, thumb}]
+        const MAX_FILES = 4;
+        function renderBar() {
+            const bar = $('attach-bar');
+            bar.innerHTML = '';
+            bar.hidden = pending.length === 0;
+            pending.forEach((f, i) => {
+                const chip = document.createElement('div');
+                chip.className = 'att-chip' + (f.loading ? ' loading' : '');
+                if (f.thumb) {
+                    const im = document.createElement('img'); im.src = f.thumb; im.alt = ''; chip.append(im);
+                } else {
+                    const ic = document.createElement('span'); ic.className = 'att-ic'; ic.textContent = '📄'; chip.append(ic);
+                }
+                const nm = document.createElement('span'); nm.className = 'att-name'; nm.textContent = f.name; chip.append(nm);
+                if (!f.loading) {
+                    const pc = document.createElement('button');
+                    pc.type = 'button'; pc.className = 'att-btn'; pc.textContent = '💻';
+                    pc.title = t("Kompyuterga yuborish");
+                    pc.onclick = () => sendToPc(f);
+                    const x = document.createElement('button');
+                    x.type = 'button'; x.className = 'att-btn'; x.textContent = '✕';
+                    x.title = t("Olib tashlash");
+                    x.onclick = () => { pending.splice(i, 1); renderBar(); };
+                    chip.append(pc, x);
+                }
+                bar.append(chip);
+            });
+        }
+        async function sendToPc(f) {
+            try {
+                const r = await fetch(`/files/${f.id}/to-pc/`, { method: 'POST', headers: { 'X-CSRFToken': csrf() } });
+                const d = await r.json();
+                addMsg('system', t(d.msg, { name: d.name || f.name }));
+            } catch (e) { addMsg('system', t("Faylni yuborib bo'lmadi.")); }
+        }
+        (function () {
+            const btn = $('attach-btn'), fi = $('file-input');
+            btn.onclick = () => fi.click();
+            fi.onchange = async () => {
+                const list = Array.from(fi.files || []);
+                fi.value = '';
+                for (const f of list) {
+                    if (pending.length >= MAX_FILES) { addMsg('system', t("Bir vaqtda ko'pi bilan 4 ta fayl.")); break; }
+                    if (f.size > 25 * 1024 * 1024) { addMsg('system', t("Fayl juda katta (eng ko'pi 25 MB).")); continue; }
+                    const item = { id: null, name: f.name, kind: '', thumb: f.type.startsWith('image/') ? URL.createObjectURL(f) : '', loading: true };
+                    pending.push(item); renderBar();
+                    const fd = new FormData(); fd.append('file', f);
+                    try {
+                        const r = await fetch('/files/upload/', { method: 'POST', headers: { 'X-CSRFToken': csrf() }, body: fd });
+                        const d = await r.json();
+                        if (!d.ok) throw d;
+                        item.id = d.id; item.kind = d.kind; item.loading = false;
+                        if (d.kind === 'other') addMsg('system', t("Bu turdagi fayl ichini o'qib bo'lmaydi, lekin uni kompyuterga yuborish mumkin."));
+                    } catch (e) {
+                        pending.splice(pending.indexOf(item), 1);
+                        addMsg('system', t((e && e.msg) || "Faylni yuborib bo'lmadi."));
+                    }
+                    renderBar();
+                }
+            };
+        })();
 
         // Salomlashuv xabari: til almashsa (hali hech narsa yozilmagan bo'lsa), yangi tilda qayta chiqadi
         let greetFn = null;
@@ -1528,7 +1614,9 @@
         // ---------- Matn yuborish ----------
         function submitText(q) {
             q = q.trim();
+            if (!q && pending.some(f => !f.loading)) q = t("Bu faylni ko'rib chiq va qisqacha tushuntirib ber.");
             if (!q) return;
+            if (pending.some(f => f.loading)) { addMsg('system', t("Fayl yuklanmoqda, biroz kuting.")); return; }
             stopAudio();
             mode = 'busy';
             if (recRunning) stopRec(null);
@@ -1609,9 +1697,20 @@
 
         async function send(text, alts = []) {
             greetFn = null;
-            addMsg('user', text);
+            const files = pending.filter(f => f.id).splice(0);
+            pending.length = 0; renderBar();
+            const bubble = addMsg('user', text);
+            if (files.length) {
+                const row = document.createElement('div'); row.className = 'att-row';
+                files.forEach(f => {
+                    if (f.thumb) { const im = document.createElement('img'); im.src = f.thumb; im.alt = f.name; row.append(im); }
+                    else { const sp = document.createElement('span'); sp.textContent = '📄 ' + f.name; row.append(sp); }
+                });
+                bubble.append(row);
+            }
             setState('thinking', text);
             const params = new URLSearchParams({ savol: text });
+            if (files.length) params.set('files', files.map(f => f.id).join(','));
             const uniq = [...new Set(alts)].filter(a => a && a !== text).slice(0, 3);
             if (uniq.length) params.set('variantlar', JSON.stringify(uniq));
             params.set('qurilma', JSON.stringify(CLIENT));

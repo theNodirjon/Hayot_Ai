@@ -24,6 +24,13 @@ urlpatterns = [
     path("chats/<int:pk>/", views.chat_open, name="chat_open"),
     path("chats/<int:pk>/delete/", views.chat_delete, name="chat_delete"),
 
+    # Fayl almashish
+    path("files/upload/", views.file_upload, name="file_upload"),
+    path("files/<int:pk>/", views.file_download, name="file_download"),
+    path("files/<int:pk>/to-pc/", views.file_to_pc, name="file_to_pc"),
+    path("agent/file/<int:pk>/", views.agent_file_get, name="agent_file_get"),
+    path("agent/upload/", views.agent_upload, name="agent_upload"),
+
     # Namoz vaqtlari
     path("prayer/", views.prayer_page, name="prayer"),
     path("prayer/data/", views.prayer_data, name="prayer_data"),
