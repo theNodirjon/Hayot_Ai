@@ -553,26 +553,30 @@
 
         .chip:hover { border-color: var(--cyan); background: var(--soft); }
 
-        .composer {
-            display: flex;
-            gap: 10px;
-            padding: 12px 18px 16px;
-            border-top: 1px solid var(--line);
-        }
-
-        .composer input {
-            flex: 1;
-            min-width: 0;
-            background: var(--input-bg);
-            border: 1px solid var(--line);
-            border-radius: 12px;
-            padding: 12px 14px;
-            color: var(--text);
-            font: inherit;
-            outline: none;
-        }
-
-        .composer input:focus { border-color: var(--cyan); }
+        /* Telegram uslubidagi yozish qatori: [ matn ....... 📎 ] (🎤 / ➤) */
+        .composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+        .field { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; min-height: 46px; padding: 0 6px 0 18px;
+            background: var(--input-bg); border: 1px solid var(--line); border-radius: 24px; transition: border-color 0.2s; }
+        .field:focus-within { border-color: var(--cyan); }
+        .field input[type="text"] { flex: 1; min-width: 0; border: 0; background: none; padding: 12px 0; color: var(--text); font: inherit; outline: none; }
+        .field-btn { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: var(--muted);
+            display: grid; place-items: center; cursor: pointer; transition: color 0.2s, background 0.2s; }
+        .field-btn:hover, .field-btn.open { color: var(--cyan); background: var(--soft); }
+        .round { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--soft);
+            color: var(--cyan); display: grid; place-items: center; cursor: pointer; transition: background 0.2s, transform 0.15s; }
+        .round:hover { background: var(--soft-2); }
+        .round:active { transform: scale(0.94); }
+        .round.primary { background: var(--cyan); border-color: var(--cyan); color: var(--on-accent); }
+        .round:disabled { opacity: 0.35; cursor: not-allowed; }
+        .round[hidden], .field-btn[hidden] { display: none; }
+        .attach-menu { position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 190px; padding: 6px; z-index: 30;
+            background: var(--menu-bg, var(--panel)); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 32px var(--shadow, rgba(0,0,0,.4)); }
+        .attach-menu[hidden] { display: none; }
+        .attach-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-radius: 10px;
+            background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+        .attach-menu button:hover { background: var(--soft); }
+        .attach-menu button[hidden] { display: none; }
+        .attach-menu svg { color: var(--cyan); flex: none; }
 
         .icon-btn[hidden] { display: none; }
         .attach-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 18px 0; border-top: 1px solid var(--line); }
@@ -713,10 +717,8 @@
             .chips::-webkit-scrollbar { display: none; }
             .chip { flex: none; }
             .attach-bar { padding: 8px 12px 0; }
-            .composer { padding: 10px 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-            .composer input { font-size: 16px; }   /* iPhone'da kattalashib ketmasligi uchun */
-            .composer { gap: 7px; }
-            .composer .icon-btn { width: 40px; height: 40px; border-radius: 11px; }
+            .composer { padding: 8px 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); gap: 6px; }
+            .field input[type="text"] { font-size: 16px; }   /* iPhone'da kattalashib ketmasligi uchun */
         }
 
         /* Klaviatura ochilganda (past ekran) robotni yashiramiz — xabarlar ko'proq ko'rinsin */
@@ -925,20 +927,34 @@
             <div class="attach-bar" id="attach-bar" hidden></div>
 
             <form class="composer" id="composer">
-                <button class="icon-btn" id="mic-btn" type="button" aria-label="Gapirish">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-                </button>
-                <button class="icon-btn" id="attach-btn" type="button" aria-label="Fayl biriktirish" title="Fayl biriktirish (rasm, PDF, hujjat...)">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
-                </button>
+                <div class="field">
+                    <input type="text" id="text-input" placeholder="Xabar yozing..." autocomplete="off">
+                    <button class="field-btn" id="attach-btn" type="button" aria-label="Fayl biriktirish" title="Fayl biriktirish">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg>
+                    </button>
+                    <div class="attach-menu" id="attach-menu" hidden>
+                        <button type="button" id="pick-cam" hidden>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                            Kamera
+                        </button>
+                        <button type="button" id="pick-gal">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.7"/><path d="m21 16-5-5-8 8"/></svg>
+                            Galereya
+                        </button>
+                        <button type="button" id="pick-file">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+                            Fayl
+                        </button>
+                    </div>
+                </div>
                 <input type="file" id="file-input" multiple hidden>
-                <button class="icon-btn" id="cam-btn" type="button" hidden aria-label="Suratga olish" title="Suratga olish">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>
-                </button>
+                <input type="file" id="gal-input" accept="image/*" multiple hidden>
                 <input type="file" id="cam-input" accept="image/*" capture="environment" hidden>
-                <input type="text" id="text-input" placeholder="Buyruq yozing yoki mikrofonni bosing..." autocomplete="off">
-                <button class="icon-btn primary" type="submit" aria-label="Yuborish">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                <button class="round" id="mic-btn" type="button" aria-label="Gapirish">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                </button>
+                <button class="round primary" id="send-btn" type="submit" aria-label="Yuborish" hidden>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
                 </button>
             </form>
         </section>
@@ -1024,6 +1040,7 @@
             const bar = $('attach-bar');
             bar.innerHTML = '';
             bar.hidden = pending.length === 0;
+            syncAction();
             pending.forEach((f, i) => {
                 const chip = document.createElement('div');
                 chip.className = 'att-chip' + (f.loading ? ' loading' : '');
@@ -1054,14 +1071,30 @@
                 addMsg('system', t(d.msg, { name: d.name || f.name }));
             } catch (e) { addMsg('system', t("Faylni yuborib bo'lmadi.")); }
         }
+        // Yuborish/mikrofon almashinuvi (Telegramdagidek): matn yoki fayl bo'lsa — ➤, bo'lmasa — 🎤
+        function syncAction() {
+            const has = input.value.trim().length > 0 || pending.length > 0;
+            $('send-btn').hidden = !has;
+            $('mic-btn').hidden = has;
+        }
+        input.addEventListener('input', syncAction);
+
         (function () {
-            const btn = $('attach-btn'), fi = $('file-input'), cbtn = $('cam-btn'), ci = $('cam-input');
-            btn.onclick = () => fi.click();
-            // Kamera tugmasi faqat telefon/planshetda ko'rinadi
+            const btn = $('attach-btn'), menu = $('attach-menu'), fi = $('file-input'), gi = $('gal-input'), ci = $('cam-input');
             const touchDev = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-            if (touchDev) { cbtn.hidden = false; cbtn.onclick = () => ci.click(); }
-            ci.onchange = () => { addFiles(Array.from(ci.files || [])); ci.value = ''; };
-            fi.onchange = () => { addFiles(Array.from(fi.files || [])); fi.value = ''; };
+            const closeMenu = () => { menu.hidden = true; btn.classList.remove('open'); };
+            if (touchDev) $('pick-cam').hidden = false;
+            // Kompyuterda 📎 to'g'ridan-to'g'ri fayl tanlashni ochadi, telefonda esa Kamera/Galereya/Fayl menyusi chiqadi
+            btn.onclick = (e) => {
+                e.stopPropagation();
+                if (!touchDev) { fi.click(); return; }
+                menu.hidden = !menu.hidden; btn.classList.toggle('open', !menu.hidden);
+            };
+            document.addEventListener('click', (e) => { if (!menu.contains(e.target)) closeMenu(); });
+            $('pick-cam').onclick = () => { closeMenu(); ci.click(); };
+            $('pick-gal').onclick = () => { closeMenu(); gi.click(); };
+            $('pick-file').onclick = () => { closeMenu(); fi.click(); };
+            [fi, gi, ci].forEach(el => { el.onchange = () => { addFiles(Array.from(el.files || [])); el.value = ''; }; });
             async function addFiles(list) {
                 for (const f of list) {
                     if (pending.length >= MAX_FILES) { addMsg('system', t("Bir vaqtda ko'pi bilan 4 ta fayl.")); break; }
@@ -1625,18 +1658,19 @@
         function submitText(q) {
             q = q.trim();
             if (!q && pending.some(f => !f.loading)) q = t("Bu faylni ko'rib chiq va qisqacha tushuntirib ber.");
-            if (!q) return;
-            if (pending.some(f => f.loading)) { addMsg('system', t("Fayl yuklanmoqda, biroz kuting.")); return; }
+            if (!q) return false;
+            if (pending.some(f => f.loading)) { addMsg('system', t("Fayl yuklanmoqda, biroz kuting.")); return false; }
             stopAudio();
             mode = 'busy';
             if (recRunning) stopRec(null);
             send(q);
+            return true;
         }
 
         $('composer').onsubmit = (e) => {
             e.preventDefault();
-            submitText(input.value);
-            input.value = "";
+            if (submitText(input.value) !== false) input.value = "";
+            syncAction();
         };
 
         document.querySelectorAll('.chip').forEach(c => c.onclick = () => submitText(c.textContent));
