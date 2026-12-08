@@ -773,20 +773,50 @@ def icon(request, name):
 def manifest(request):
     """Telefonda "Bosh ekranga qo'shish" qilinganda Hayot ilova kabi ochiladi."""
     data = {
-        "name": "Hayot — ovozli yordamchi",
+        "id": "/",
+        "name": "HAYOT AI",
         "short_name": "Hayot",
+        "description": "O'zbek tilida gaplashadigan ovozli sun'iy intellekt yordamchi",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
+        "display_override": ["standalone", "minimal-ui"],
+        "orientation": "any",
         "background_color": "#04070f",
         "theme_color": "#04070f",
         "lang": "uz",
+        "categories": ["productivity", "utilities"],
         "icons": [
-            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
             {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": "Namoz vaqtlari", "short_name": "Namoz", "url": "/prayer/",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+            {"name": "Xotira", "short_name": "Xotira", "url": "/memory/",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+            {"name": "Obuna va limit", "short_name": "Obuna", "url": "/plans/",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
         ],
     }
     resp = JsonResponse(data, json_dumps_params={"ensure_ascii": False})
     resp["Content-Type"] = "application/manifest+json"
     return resp
+
+
+SW_PATH = settings.BASE_DIR / "brain" / "pwa" / "sw.js"
+
+
+def service_worker(request):
+    """/sw.js — ildizda turishi kerak, shunda butun sayt ilova doirasiga kiradi."""
+    code = SW_PATH.read_text(encoding="utf-8").replace("__VERSION__", str(int(SW_PATH.stat().st_mtime)))
+    resp = HttpResponse(code, content_type="application/javascript; charset=utf-8")
+    resp["Cache-Control"] = "no-cache"
+    resp["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+def offline(request):
+    """Internet yo'q paytda ko'rsatiladigan sahifa (kirish talab qilinmaydi)."""
+    return render(request, "brain/offline.html")

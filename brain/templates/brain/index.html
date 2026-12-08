@@ -14,6 +14,7 @@
     <link rel="icon" id="fav-svg" href="/logo.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
+{% include "brain/_pwa.html" %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
     <style>
@@ -802,6 +803,10 @@
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4.5A2.5 2.5 0 0 0 9 4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg>
                         Xotira
                     </a>
+                    <button class="me-item" id="menu-install" type="button" role="menuitem" hidden>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+                        Ilovani o'rnatish
+                    </button>
                     <a class="me-item" href="/devices/" role="menuitem">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="16.5" y="8" width="5.5" height="11" rx="1.3"/></svg>
                         Qurilmalar
@@ -1220,6 +1225,28 @@
         }
         $('hist-btn').onclick = () => toggleDrawer(!drawerOpen);
         $('menu-history').onclick = () => toggleDrawer(true);
+        // Ilovani telefon/kompyuterga o'rnatish
+        (function () {
+            const btn = $('menu-install');
+            const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+            const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            function refresh() { btn.hidden = standalone(); }
+            btn.onclick = async () => {
+                const ev = window.hayotInstallEvent;
+                if (ev) {
+                    ev.prompt();
+                    try { await ev.userChoice; } catch (e) {}
+                    window.hayotInstallEvent = null;
+                    return;
+                }
+                alert(t(ios
+                    ? "iPhone'da: Safari'da pastdagi \"Ulashish\" tugmasini bosing va \"Bosh ekranga qo'shish\" ni tanlang."
+                    : "Brauzer menyusini (⋮) oching va \"Ilovani o'rnatish\" yoki \"Bosh ekranga qo'shish\" ni tanlang."));
+            };
+            document.addEventListener('hayot-installed', () => { btn.hidden = true; });
+            document.addEventListener('hayot-installable', refresh);
+            refresh();
+        })();
         $('drawer-close').onclick = () => toggleDrawer(false);
         scrim.onclick = () => toggleDrawer(false);
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawerOpen) toggleDrawer(false); });

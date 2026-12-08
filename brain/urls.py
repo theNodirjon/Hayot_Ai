@@ -58,6 +58,8 @@ urlpatterns = [
 
     # Logotip va ikonkalar
     path("manifest.webmanifest", views.manifest, name="manifest"),
+    path("sw.js", views.service_worker, name="service_worker"),
+    path("offline/", views.offline, name="offline"),
     *[path(n, views.icon, {"name": n}) for n in views.ICON_FILES],
 
     # agent.py uchun

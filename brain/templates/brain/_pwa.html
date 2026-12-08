@@ -1,0 +1,19 @@
+{# Ilova sifatida o'rnatish: service worker ro'yxatdan o'tadi, o'rnatish so'rovi saqlab qo'yiladi. #}
+    <script>
+        (function () {
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function () {
+                    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+                });
+            }
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();
+                window.hayotInstallEvent = e;
+                document.dispatchEvent(new Event('hayot-installable'));
+            });
+            window.addEventListener('appinstalled', function () {
+                window.hayotInstallEvent = null;
+                document.dispatchEvent(new Event('hayot-installed'));
+            });
+        })();
+    </script>
