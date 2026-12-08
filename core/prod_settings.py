@@ -36,8 +36,23 @@ DATABASES["default"].setdefault("OPTIONS", {})["timeout"] = 20  # noqa: F405
 TIME_ZONE = "Asia/Tashkent"
 USE_TZ = True
 
-# Ro'yxatdan o'tish uchun taklif kodi (bo'sh qoldirilsa — istalgan odam ro'yxatdan o'ta oladi)
+# Sayt tili Django'ga (admin paneli) ham o'tadi
+MIDDLEWARE = list(MIDDLEWARE) + ["brain.middleware.LangMiddleware"]  # noqa: F405
+
+# Promokod (ixtiyoriy): shu kod bilan ro'yxatdan o'tganlarga kunlik limit qo'yilmaydi.
+# Bir nechta bo'lsa, vergul bilan: kod1,kod2. Eski HAYOT_INVITE_CODE ham ishlaydi.
+HAYOT_PROMO_CODES = os.environ.get("HAYOT_PROMO_CODES", "")
 HAYOT_INVITE_CODE = os.environ.get("HAYOT_INVITE_CODE", "")
+
+# Limitlar (bir foydalanuvchi uchun, kuniga)
+HAYOT_DAILY_LIMIT = int(os.environ.get("HAYOT_DAILY_LIMIT", "150"))          # bepul
+HAYOT_PLUS_DAILY_LIMIT = int(os.environ.get("HAYOT_PLUS_DAILY_LIMIT", "1000"))  # obuna bilan
+
+# Obuna (Plus) va to'lov. Karta raqami faqat shu yerda, serverdagi .env faylida turadi.
+HAYOT_PLAN_PRICE = int(os.environ.get("HAYOT_PLAN_PRICE", "0") or 0)   # so'm; 0 = to'lov o'chiq
+HAYOT_PLAN_DAYS = int(os.environ.get("HAYOT_PLAN_DAYS", "30") or 30)
+HAYOT_PAY_CARD = os.environ.get("HAYOT_PAY_CARD", "").replace(" ", "")
+HAYOT_PAY_HOLDER = os.environ.get("HAYOT_PAY_HOLDER", "")
 
 LOGGING = {
     "version": 1,

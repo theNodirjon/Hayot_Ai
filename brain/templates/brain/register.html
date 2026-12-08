@@ -4,6 +4,8 @@
     <h1>Ro'yxatdan o'tish</h1>
     <p class="sub">Hayot sizni ismingiz bilan taniydi va siz haqingizdagi ma'lumotlarni faqat sizning akkauntingizda saqlaydi.</p>
 
+    {% if too_many %}<p class="err" style="color: var(--red);">Juda ko'p urinish qilindi. Bir soatdan keyin qayta urinib ko'ring.</p>{% endif %}
+
     <form method="post" novalidate>
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
         {% csrf_token %}
@@ -26,12 +28,10 @@
         <input type="password" name="password2" id="id_password2" autocomplete="new-password" required>
         {% if form.password2.errors %}<ul class="errors">{% for e in form.password2.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
-        {% if need_invite %}
-            <label for="id_invite">Taklif kodi</label>
-            <input type="text" name="invite" id="id_invite" value="{{ form.invite.value|default_if_none:'' }}" required>
-            <div class="help">Kodni Hayot egasidan oling.</div>
-            {% if form.invite.errors %}<ul class="errors">{% for e in form.invite.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-        {% endif %}
+        <label for="id_promo">Promokod (ixtiyoriy)</label>
+        <input type="text" name="promo" id="id_promo" value="{{ form.promo.value|default_if_none:'' }}" autocomplete="off">
+        <div class="help">Promokod bo'lsa kiriting, bo'lmasa bo'sh qoldiring. Promokodli akkauntlarga kunlik limit qo'yilmaydi.</div>
+        {% if form.promo.errors %}<ul class="errors">{% for e in form.promo.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
         <button class="btn" type="submit">Ro'yxatdan o'tish</button>
     </form>

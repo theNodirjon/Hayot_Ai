@@ -152,6 +152,57 @@ class Command(models.Model):
         return f"{self.tool} ({self.status})"
 
 
+class UsageDay(models.Model):
+    """Foydalanuvchining shu kundagi so'rovlari soni (API xarajatini nazorat qilish uchun)."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="usage_days")
+    day = models.DateField(db_index=True)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = [("user", "day")]
+        ordering = ["-day"]
+
+    def __str__(self):
+        return f"{self.user} {self.day}: {self.count}"
+
+
+class UserQuota(models.Model):
+    """Foydalanuvchi uchun alohida limit (admin panelida). Bo'sh bo'lsa — umumiy limit amal qiladi."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="quota")
+    daily_limit = models.PositiveIntegerField("Kunlik limit", null=True, blank=True,
+                                              help_text="Bo'sh = umumiy limit. 0 = cheklanmagan emas, so'rov mumkin emas.")
+    blocked = models.BooleanField("Bloklangan", default=False)
+    note = models.CharField("Izoh", max_length=200, blank=True)
+    unlimited = models.BooleanField(default=False)                 # promokod orqali kirgan: limit yo'q
+    plus_until = models.DateTimeField(null=True, blank=True)       # obuna shu vaqtgacha amal qiladi
+
+    def __str__(self):
+        return f"{self.user}: {'bloklangan' if self.blocked else self.daily_limit}"
+
+    @property
+    def plus_active(self):
+        return bool(self.plus_until and self.plus_until > timezone.now())
+
+
+class PaymentRequest(models.Model):
+    """Obuna uchun to'lov arizasi: foydalanuvchi karta orqali to'laydi, chekni yuboradi, admin tasdiqlaydi."""
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payment_requests")
+    days = models.PositiveIntegerField(default=30)
+    amount = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=10, default="pending", db_index=True)
+    note = models.CharField(max_length=200, blank=True)
+    receipt = models.ForeignKey("SharedFile", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} — {self.amount} ({self.status})"
+
+
 class SharedFile(models.Model):
     """Telefon va kompyuter orasida o'tadigan fayl. Serverda vaqtincha (48 soat) saqlanadi."""
     MAX_BYTES = 25 * 1024 * 1024

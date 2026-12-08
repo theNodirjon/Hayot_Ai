@@ -24,8 +24,8 @@ from .assistant import make_audio, make_phrase, run_agent
 from .i18n import ADDRESS, LANGS, PHRASES, REMINDER, get_lang
 import random
 
-from .models import (PERMISSIONS, Command, Conversation, Device, Fact, PairRequest, Person, Reminder,
-                     SharedFile, clean_permissions)
+from .models import (PERMISSIONS, Command, Conversation, Device, Fact, PairRequest, PaymentRequest, Person,
+                     Reminder, SharedFile, clean_permissions)
 from .tools import Ctx
 
 need_login = login_required(login_url="/login/")
@@ -53,16 +53,17 @@ class HayotLoginView(LoginView):
 
 class RegisterForm(UserCreationForm):
     first_name = forms.CharField(label="Ismingiz", max_length=100)
-    invite = forms.CharField(label="Taklif kodi", max_length=100, required=False)
+    promo = forms.CharField(label="Promokod", max_length=100, required=False)
 
     class Meta(UserCreationForm.Meta):
         fields = ("username", "first_name")
 
-    def clean_invite(self):
-        code = getattr(settings, "HAYOT_INVITE_CODE", "")
-        value = self.cleaned_data.get("invite", "")
-        if code and value.strip() != code:
-            raise forms.ValidationError("Taklif kodi noto'g'ri.")
+    def clean_promo(self):
+        """Promokod ixtiyoriy: bo'sh qoldirilsa — oddiy (bepul limitli) akkaunt; yozilgan bo'lsa — to'g'ri bo'lishi kerak."""
+        from . import limits
+        value = (self.cleaned_data.get("promo") or "").strip()
+        if value and not limits.promo_valid(value):
+            raise forms.ValidationError("Promokod noto'g'ri.")
         return value
 
 
@@ -81,15 +82,20 @@ def register(request):
         return redirect(nxt or "/")
     lang = get_lang(request)
     with translation.override(lang):  # Django'ning o'z xato xabarlari ham tanlangan tilda chiqadi
+        from . import limits
+        if request.method == "POST" and limits.register_blocked(request):
+            return render(request, "brain/register.html", {
+                "form": RegisterForm(), "next": nxt, "too_many": True}, status=429)
         form = RegisterForm(request.POST or None)
         if request.method == "POST" and form.is_valid():
             user = form.save()
+            if form.cleaned_data.get("promo"):
+                limits.apply_promo(user)       # promokod: limit belgilanmaydi
             login(request, user)
             _attach_person(request)
             return redirect(nxt or "/")
         return render(request, "brain/register.html", {
-            "form": form, "need_invite": bool(getattr(settings, "HAYOT_INVITE_CODE", "")),
-            "next": nxt,
+            "form": form, "next": nxt,
         })
 
 
@@ -130,8 +136,18 @@ def ask(request):
     except ValueError:
         file_ids = []
 
+    from . import limits
+    blocked = limits.check(request.user)
+    if blocked:
+        out = {"javob": limits.message(blocked, lang), "audio_url": None, "havolalar": [],
+               "limit": blocked["code"]}
+        if blocked["code"] == "daily":
+            out["upgrade"] = "/plans/"      # brauzer "Obuna olish" tugmasini ko'rsatadi
+        return JsonResponse(out)
+
     try:
         javob, havolalar = run_agent(request, savol, variantlar, lang, file_ids)
+        limits.record(request.user)
     except Exception as e:
         print("AI xatosi:", e)
         return JsonResponse({"xato": "AI bilan bog'lanishda xato yuz berdi. Birozdan keyin qayta urinib ko'ring."})
@@ -256,6 +272,87 @@ def reset(request):
 
 
 # ======================= Kompyuterni ulash =======================
+# ======================= Obuna va limit =======================
+def _plan_settings():
+    price = int(getattr(settings, "HAYOT_PLAN_PRICE", 0) or 0)
+    return {
+        "price": price,
+        "price_text": f"{price:,}".replace(",", " "),
+        "days": int(getattr(settings, "HAYOT_PLAN_DAYS", 30) or 30),
+        "card": getattr(settings, "HAYOT_PAY_CARD", "") or "",
+        "holder": getattr(settings, "HAYOT_PAY_HOLDER", "") or "",
+        "plus_limit": limits_module().plus_limit(),
+        "free_limit": limits_module().free_limit(),
+    }
+
+
+def limits_module():
+    from . import limits
+    return limits
+
+
+@need_login
+def plans(request):
+    from . import limits
+    st = limits.status(request.user)
+    reset_h = limits.human_time(limits.seconds_to_reset(), get_lang(request))
+    pending = request.user.payment_requests.filter(status="pending").first()
+    history = request.user.payment_requests.exclude(status="pending")[:5]
+    ps = _plan_settings()
+    card = ps["card"]
+    ps["card_pretty"] = " ".join(card[i:i + 4] for i in range(0, len(card), 4)) if card else ""
+    return render(request, "brain/plans.html", {
+        "st": st, "reset_text": reset_h, "pending": pending, "history": history, "ps": ps,
+        "configured": bool(ps["price"] and card), "flash": request.GET.get("m", ""),
+    })
+
+
+@need_login
+@require_POST
+def plans_promo(request):
+    from . import limits
+    if limits.promo_valid(request.POST.get("promo", "")):
+        limits.apply_promo(request.user)
+        return redirect("/plans/?m=promo_ok")
+    return redirect("/plans/?m=promo_bad")
+
+
+@need_login
+@require_POST
+def plans_pay(request):
+    """To'lov arizasi: foydalanuvchi kartaga pul o'tkazgach, chekni yuboradi; admin tasdiqlaydi."""
+    ps = _plan_settings()
+    if not (ps["price"] and ps["card"]):
+        return redirect("/plans/?m=not_ready")
+    if request.user.payment_requests.filter(status="pending").exists():
+        return redirect("/plans/?m=pending")
+    receipt = None
+    up = request.FILES.get("receipt")
+    if up:
+        if up.size > 8 * 1024 * 1024:
+            return redirect("/plans/?m=big")
+        receipt = SharedFile(owner=request.user, name=_clean_filename(up.name), stored=secrets.token_hex(16),
+                             size=up.size, source="receipt")
+        with open(receipt.path, "wb") as out:
+            for chunk in up.chunks():
+                out.write(chunk)
+        receipt.save()
+    PaymentRequest.objects.create(user=request.user, days=ps["days"], amount=ps["price"],
+                                  note=(request.POST.get("note") or "").strip()[:200], receipt=receipt)
+    return redirect("/plans/?m=sent")
+
+
+@login_required
+def receipt_view(request, pk):
+    """To'lov chekini faqat administrator ko'ra oladi."""
+    if not request.user.is_staff:
+        raise Http404()
+    sf = get_object_or_404(SharedFile, pk=pk, source="receipt")
+    if not sf.path.exists():
+        raise Http404()
+    return FileResponse(open(sf.path, "rb"), filename=sf.name)
+
+
 # ======================= Fayl almashish (telefon <-> kompyuter) =======================
 def _clean_filename(name):
     name = os.path.basename(str(name or "").replace("\\", "/")).strip().strip(".")
@@ -264,9 +361,12 @@ def _clean_filename(name):
 
 
 def _purge_old_files():
-    old = SharedFile.objects.filter(created_at__lt=timezone.now() - timedelta(hours=SharedFile.KEEP_HOURS))
+    old = SharedFile.objects.filter(created_at__lt=timezone.now() - timedelta(hours=SharedFile.KEEP_HOURS)) \
+        .exclude(source="receipt")
     # Ekran suratlari (maxfiy bo'lishi mumkin) 1 soatdan keyin o'chadi
     old = old | SharedFile.objects.filter(source="screen", created_at__lt=timezone.now() - timedelta(hours=1))
+    # To'lov cheklari 90 kun saqlanadi
+    old = old | SharedFile.objects.filter(source="receipt", created_at__lt=timezone.now() - timedelta(days=90))
     for f in old:
         f.delete_file()
     old.delete()

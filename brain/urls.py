@@ -24,6 +24,12 @@ urlpatterns = [
     path("chats/<int:pk>/", views.chat_open, name="chat_open"),
     path("chats/<int:pk>/delete/", views.chat_delete, name="chat_delete"),
 
+    # Obuna va limit
+    path("plans/", views.plans, name="plans"),
+    path("plans/promo/", views.plans_promo, name="plans_promo"),
+    path("plans/pay/", views.plans_pay, name="plans_pay"),
+    path("plans/receipt/<int:pk>/", views.receipt_view, name="receipt_view"),
+
     # Fayl almashish
     path("files/upload/", views.file_upload, name="file_upload"),
     path("files/<int:pk>/", views.file_download, name="file_download"),

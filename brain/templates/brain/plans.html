@@ -1,0 +1,132 @@
+{% extends "brain/base_page.html" %}
+{% block title %}Obuna va limit — HAYOT AI{% endblock %}
+{% block width %}640px{% endblock %}
+{% block style %}
+        .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .card { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; background: var(--soft); }
+        .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
+        .kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+        .kv:first-of-type { border-top: 0; }
+        .kv span:last-child { font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
+        .bar { height: 8px; border-radius: 6px; background: var(--track, rgba(255,255,255,.12)); overflow: hidden; margin: 10px 0 4px; }
+        .bar i { display: block; height: 100%; background: var(--cyan); }
+        .bar.full i { background: var(--red); }
+        .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+        @media (max-width: 520px) { .plans { grid-template-columns: 1fr; } }
+        .plan { border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+        .plan.plus { border-color: var(--cyan); background: var(--soft); }
+        .plan .price { font-size: 1.35rem; margin: 6px 0; color: var(--cyan); }
+        .plan ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+        .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--cyan); color: var(--on-accent); font-size: 0.75rem; margin-left: 6px; }
+        .card-num { font-size: 1.25rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; margin: 6px 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        ol.steps { padding-left: 20px; line-height: 1.7; margin: 8px 0; }
+        .flash { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; border: 1px solid var(--cyan); background: var(--soft); }
+        .flash.bad { border-color: var(--red); color: var(--red); }
+        .muted { color: var(--muted); font-size: 0.85rem; }
+        form.inline { display: flex; gap: 10px; }
+        form.inline input { flex: 1; min-width: 0; }
+        form.inline .btn { width: auto; margin: 0; padding: 0 18px; }
+        .hist { font-size: 0.85rem; color: var(--muted); padding: 4px 0; }
+{% endblock %}
+{% block content %}
+    <div class="top">
+        <h1>Obuna va limit</h1>
+        <a class="btn ghost small" href="/">← Hayot'ga qaytish</a>
+    </div>
+
+    {% if flash == "sent" %}<p class="flash">To'lov arizangiz yuborildi. Administrator tekshirib, obunani yoqadi.</p>{% endif %}
+    {% if flash == "pending" %}<p class="flash bad">Sizning avvalgi arizangiz hali ko'rib chiqilmoqda.</p>{% endif %}
+    {% if flash == "big" %}<p class="flash bad">Chek rasmi juda katta (eng ko'pi 8 MB).</p>{% endif %}
+    {% if flash == "not_ready" %}<p class="flash bad">To'lov usuli hali sozlanmagan.</p>{% endif %}
+    {% if flash == "promo_ok" %}<p class="flash">Promokod qabul qilindi. Endi sizga limit qo'yilmaydi.</p>{% endif %}
+    {% if flash == "promo_bad" %}<p class="flash bad">Promokod noto'g'ri.</p>{% endif %}
+
+    <div class="card">
+        <h2>Sizning holatingiz</h2>
+        <div class="kv"><span>Tarif</span>
+            <span>{% if st.plan == "unlimited" %}Cheklanmagan{% elif st.plan == "plus" %}Plus{% elif st.plan == "blocked" %}Bloklangan{% else %}Bepul{% endif %}</span></div>
+        {% if st.limit %}
+        <div class="kv"><span>Bugun ishlatildi</span><span>{{ st.used }} / {{ st.limit }}</span></div>
+        <div class="bar{% if st.remaining == 0 %} full{% endif %}"><i style="width: {% widthratio st.used st.limit 100 %}%"></i></div>
+        {% if st.plan == "free" %}
+        <div class="kv"><span>Keyingi bepul limitgacha</span><span>~ {{ reset_text }}</span></div>
+        {% endif %}
+        {% endif %}
+        {% if st.plus_until %}<div class="kv"><span>Obuna amal qiladi</span><span>{{ st.plus_until|date:"d.m.Y" }} gacha</span></div>{% endif %}
+    </div>
+
+    {% if st.plan == "free" or st.plan == "plus" %}
+    <div class="plans">
+        <div class="plan">
+            <h2>Bepul</h2>
+            <div class="price">0</div>
+            <ul><li>Kuniga {{ ps.free_limit }} ta xabar</li><li>Barcha funksiyalar</li><li>Yarim tunda yangilanadi</li></ul>
+        </div>
+        <div class="plan plus">
+            <h2>Plus <span class="pill">Tavsiya</span></h2>
+            <div class="price">{% if ps.price %}{{ ps.price_text }} so'm{% else %}—{% endif %}</div>
+            <ul><li>{{ ps.days }} kun uchun</li><li>Kuniga {{ ps.plus_limit }} tagacha xabar</li><li>Barcha funksiyalar</li></ul>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Obuna olish</h2>
+        {% if not configured %}
+            <p class="muted">To'lov usuli hali sozlanmagan. Administrator bilan bog'laning.</p>
+        {% elif pending %}
+            <p>Arizangiz ko'rib chiqilmoqda. Odatda bir necha soat ichida tasdiqlanadi.</p>
+        {% else %}
+            <ol class="steps">
+                <li>Quyidagi kartaga <b>{{ ps.price_text }} so'm</b> o'tkazing.</li>
+                <li>To'lov chekining rasmini (skrinshot) yuklang va "Yubordim" tugmasini bosing.</li>
+                <li>Administrator tekshiradi va obunani yoqadi.</li>
+            </ol>
+            <div class="muted">Karta raqami</div>
+            <div class="card-num"><span id="card-num">{{ ps.card_pretty }}</span>
+                <button class="btn ghost small" type="button" id="copy-card" data-card="{{ ps.card }}">Nusxalash</button></div>
+            {% if ps.holder %}<div class="muted">Karta egasi: {{ ps.holder }}</div>{% endif %}
+            <form method="post" action="{% url 'plans_pay' %}" enctype="multipart/form-data" style="margin-top: 14px;">
+                {% csrf_token %}
+                <label for="receipt">Chek rasmi</label>
+                <input type="file" name="receipt" id="receipt" accept="image/*,.pdf">
+                <label for="note">Izoh (ixtiyoriy)</label>
+                <input type="text" name="note" id="note" maxlength="200" placeholder="Masalan: yuboruvchi karta oxirgi 4 raqami">
+                <button class="btn" type="submit">Yubordim</button>
+            </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if st.plan != "unlimited" and st.plan != "blocked" %}
+    <div class="card">
+        <h2>Promokodingiz bormi?</h2>
+        <form class="inline" method="post" action="{% url 'plans_promo' %}">{% csrf_token %}
+            <input type="text" name="promo" placeholder="Promokod" autocomplete="off" required>
+            <button class="btn" type="submit">Qo'llash</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if history %}
+    <div class="card">
+        <h2>Arizalar tarixi</h2>
+        {% for h in history %}
+        <div class="hist">{{ h.created_at|date:"d.m.Y" }} — {{ h.amount }} so'm —
+            {% if h.status == "approved" %}tasdiqlangan{% else %}rad etilgan{% endif %}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <script>
+        (function () {
+            var b = document.getElementById('copy-card');
+            if (!b) return;
+            b.onclick = function () {
+                var v = b.getAttribute('data-card');
+                try { navigator.clipboard.writeText(v); } catch (e) {}
+                var old = b.textContent; b.textContent = (window.HayotLang && HayotLang.t) ? HayotLang.t('Nusxalandi') : 'Nusxalandi';
+                setTimeout(function () { b.textContent = old; }, 1500);
+            };
+        })();
+    </script>
+{% endblock %}

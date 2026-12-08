@@ -30,6 +30,19 @@ LANGS = {
 }
 
 
+# ---- Admin paneli uchun: matn joriy tilga qarab (uz / ru / en) tanlanadi ----
+from django.utils import translation as _translation
+from django.utils.functional import lazy as _lazy
+
+
+def _pick(uz, ru, en):
+    code = (_translation.get_language() or DEFAULT_LANG)[:2]
+    return {"ru": ru, "en": en}.get(code, uz)
+
+
+L = _lazy(_pick, str)   # L("Kunlik limit", "Дневной лимит", "Daily limit")
+
+
 def get_lang(request) -> str:
     code = (request.GET.get("til") or request.COOKIES.get(COOKIE) or DEFAULT_LANG).strip().lower()
     return code if code in LANGS else DEFAULT_LANG
