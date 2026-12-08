@@ -148,6 +148,19 @@
         .theme-mini .lang-mini { width: 40px; font: inherit; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.5px; color: var(--cyan); }
         .theme-mini button[aria-checked="true"] { background: var(--menu-bg); color: var(--cyan); box-shadow: 0 1px 5px var(--shadow); }
         @media (max-width: 640px) { .logo { margin-top: 48px; } }
+        .pw-wrap { position: relative; }
+        .pw-wrap input { padding-right: 46px; }
+        .pw-eye {
+            position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+            width: 38px; height: 38px; border: none; background: transparent;
+            color: var(--muted); cursor: pointer; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center; padding: 0;
+        }
+        .pw-eye:hover { color: var(--text); }
+        .pw-eye svg { width: 20px; height: 20px; }
+        .pw-eye .off { display: none; }
+        .pw-eye.on .off { display: block; }
+        .pw-eye.on .shown { display: none; }
         {% block style %}{% endblock %}
     </style>
 </head>
@@ -184,5 +197,30 @@
             mark();
         })();
     </script>
+<script>
+    // Parol maydonlariga "ko'z" tugmasi: bosilganda parol ko'rinadi.
+    (function () {
+        var OPEN = '<svg class="shown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+        var SHUT = '<svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+        document.querySelectorAll('input[type=password]').forEach(function (inp) {
+            var wrap = document.createElement('div');
+            wrap.className = 'pw-wrap';
+            inp.parentNode.insertBefore(wrap, inp);
+            wrap.appendChild(inp);
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pw-eye';
+            b.setAttribute('aria-label', 'Parolni ko\'rsatish');
+            b.innerHTML = OPEN + SHUT;
+            b.addEventListener('click', function () {
+                var show = inp.type === 'password';
+                inp.type = show ? 'text' : 'password';
+                b.classList.toggle('on', show);
+                inp.focus();
+            });
+            wrap.appendChild(b);
+        });
+    })();
+</script>
 </body>
 </html>
